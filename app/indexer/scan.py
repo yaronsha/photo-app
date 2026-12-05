@@ -3,14 +3,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import exifread
-import pillow_heif
 from sqlalchemy import delete, select
 
 from ..config import get_settings
 from ..db import Photo, get_session, init_schema
 from ..db.upsert import upsert_photo_scan
-
-pillow_heif.register_heif_opener()
 
 ACCEPTED_EXTS = {".jpg", ".jpeg", ".png", ".heic"}
 

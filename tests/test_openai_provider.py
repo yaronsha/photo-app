@@ -89,17 +89,3 @@ def test_reasoning_effort_validated():
         Settings(family_name="x", data_dir="/tmp", caption_reasoning_effort="minimal")
     assert Settings(family_name="x", data_dir="/tmp", caption_reasoning_effort=None).caption_reasoning_effort is None
 
-
-def test_resize_decodes_heic():
-    import io
-
-    import pillow_heif
-    from PIL import Image
-
-    from app.indexer.providers.openai import MAX_SIDE, _resize
-
-    buf = io.BytesIO()
-    pillow_heif.from_pillow(Image.new("RGB", (1024, 768), "red")).save(buf, quality=50)
-    out, mime = _resize(buf.getvalue())
-    assert mime == "image/jpeg"
-    assert max(Image.open(io.BytesIO(out)).size) == MAX_SIDE

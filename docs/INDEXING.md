@@ -35,6 +35,7 @@ uv run photos-index --step merge \
 ```
 
 - Accepted exts: `.jpg .jpeg .png .heic` (no video/gif yet)
+- HEIC decoding: `app/indexer/__init__.py` registers the `pillow-heif` opener for every step, so `scan`, `thumb` and `caption` each read HEIC when run on their own
 - Dedupe by `sha256(file_bytes)[:16]` against existing DB rows + within run
 - Organize destination by year (from sidecar `photoTakenTime` or "Photos from YYYY" folder)
 - Sidecars copied to `data/sidecars/{photo_id}.json`
@@ -43,7 +44,7 @@ uv run photos-index --step merge \
 
 ### 1. scan — `app/indexer/scan.py`
 
-Walk `photos_dir`, register `pillow-heif` opener, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` table, stamp `scan_indexed_at`.
+Walk `photos_dir`, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` table, stamp `scan_indexed_at`.
 
 - Photo ID = `sha256(file_bytes)[:16]` — content hash, survives moves/renames
 - Path collision (same path, different content) → delete old row, insert new

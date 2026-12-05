@@ -1,17 +1,13 @@
+import asyncio
 import base64
 import io
 import json
 import time
 
-import pillow_heif
 from openai import AsyncOpenAI, OpenAI
 from PIL import Image
 
 from ...config import get_settings
-
-# The caption step can run on its own (`--step caption`), without scan.py
-# having registered the HEIF opener, so register it here too.
-pillow_heif.register_heif_opener()
 
 _async_client: AsyncOpenAI | None = None
 _sync_client: OpenAI | None = None
@@ -158,7 +154,8 @@ _PROMPT_TEMPLATE = (
 
 class OpenAIProvider:
     async def caption(self, image_data: bytes, location_hint: str | None = None) -> dict:
-        data, mime = _resize(image_data)
+        # Decode + resize is CPU-heavy (HEIC especially); keep it off the event loop.
+        data, mime = await asyncio.to_thread(_resize, image_data)
         b64 = base64.b64encode(data).decode()
 
         location_line = (
