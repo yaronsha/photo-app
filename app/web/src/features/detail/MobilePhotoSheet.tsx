@@ -11,6 +11,13 @@ interface MobilePhotoSheetProps {
   isLoadingInfo: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  /**
+   * Omitted when there is no previous/next photo. The arrows then stay mounted
+   * but aria-disabled (not `disabled`), so a focused arrow keeps focus at the ends.
+   */
+  onPrev?: () => void;
+  onNext?: () => void;
+  isLoadingNext?: boolean;
   /** Show Hide/Unhide. UI only; the server rejects non-admins. */
   isAdmin?: boolean;
   onToggleHidden?: (photoId: string, hidden: boolean) => void;
@@ -28,6 +35,9 @@ export function MobilePhotoSheet({
   isLoadingInfo,
   expanded,
   onExpandedChange,
+  onPrev,
+  onNext,
+  isLoadingNext = false,
   isAdmin = false,
   onToggleHidden,
   isTogglingHidden = false,
@@ -80,17 +90,43 @@ export function MobilePhotoSheet({
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <button
-        ref={handleRef}
-        type="button"
-        onClick={() => onExpandedChange(!expanded)}
-        aria-expanded={expanded}
-        aria-controls={contentId}
-        aria-label={expanded ? 'Show less' : 'Show all details'}
-        className="flex min-h-11 w-full flex-shrink-0 items-center justify-center"
-      >
-        <span className="h-1 w-9 rounded-[2px] bg-outline-variant" aria-hidden="true" />
-      </button>
+      <div className="flex flex-shrink-0 items-center px-sm pt-xs">
+        <button
+          type="button"
+          onClick={onPrev}
+          aria-disabled={!onPrev}
+          aria-label="Previous photo"
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface active:bg-surface-container-low aria-disabled:opacity-30"
+        >
+          <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_left</span>
+        </button>
+        <button
+          ref={handleRef}
+          type="button"
+          onClick={() => onExpandedChange(!expanded)}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          aria-label={expanded ? 'Show less' : 'Show all details'}
+          className="flex min-h-11 min-w-0 flex-1 items-center justify-center"
+        >
+          <span className="h-1 w-9 rounded-[2px] bg-outline-variant" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={isLoadingNext ? undefined : onNext}
+          aria-disabled={!onNext || isLoadingNext}
+          aria-label={isLoadingNext ? 'Loading more photos' : 'Next photo'}
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface active:bg-surface-container-low ${
+            isLoadingNext ? 'cursor-wait' : 'aria-disabled:opacity-30'
+          }`}
+        >
+          {isLoadingNext ? (
+            <span className="h-6 w-6 animate-spin rounded-[999px] border-2 border-outline-variant border-t-on-surface" aria-hidden="true" />
+          ) : (
+            <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_right</span>
+          )}
+        </button>
+      </div>
 
       <div
         ref={scrollRef}
