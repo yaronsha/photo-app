@@ -1,6 +1,7 @@
 import type { SearchResult } from '../../api/types';
 import type { PhotoInfo } from '../../api/types';
 import { PhotoLabels } from './PhotoLabels';
+import { formatDate, formatTime } from './formatTakenAt';
 
 interface PhotoSidebarProps {
   photo: SearchResult;
@@ -10,32 +11,6 @@ interface PhotoSidebarProps {
   isAdmin?: boolean;
   onToggleHidden?: (photoId: string, hidden: boolean) => void;
   isTogglingHidden?: boolean;
-}
-
-function formatDate(str: string | null | undefined): string {
-  if (!str) return '';
-  try {
-    const d = new Date(str);
-    if (isNaN(d.getTime())) return str.slice(0, 10);
-    return d.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  } catch {
-    return str.slice(0, 10);
-  }
-}
-
-function formatTime(str: string | null | undefined): string {
-  if (!str) return '';
-  try {
-    const d = new Date(str);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
 }
 
 export function PhotoSidebar({
@@ -57,7 +32,7 @@ export function PhotoSidebar({
   const activities = info?.activities ?? photo.activities ?? [];
 
   return (
-    <aside className="w-full md:w-[320px] bg-surface border-l border-outline-variant flex flex-col overflow-y-auto">
+    <aside className="hidden md:flex md:w-[320px] bg-surface border-l border-outline-variant flex-col overflow-y-auto">
       {/* Asset Header */}
       <div className="p-lg flex items-center gap-md border-b border-outline-variant">
         <div>
