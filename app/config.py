@@ -26,7 +26,11 @@ class Settings(BaseModel):
 
     family_name: str
     data_dir: Path
-    caption_model: str = "gpt-4o"
+    caption_model: str = "gpt-6-luna"
+    # Sent as `reasoning_effort` for reasoning models (gpt-6-luna). "none" keeps
+    # captions fast/cheap and lets temperature=0 apply. Set to null for
+    # non-reasoning models, which reject the parameter.
+    caption_reasoning_effort: str | None = "none"
     embed_model: str = "text-embedding-3-small"
     face_tolerance: float = 0.5
     storage_backend: str = "local"

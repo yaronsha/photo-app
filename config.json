@@ -2,7 +2,8 @@
   "family_name": "Shapira",
   "data_dir": "./data",
   "photos_dir": "./photos",
-  "caption_model": "gpt-4.1-nano",
+  "caption_model": "gpt-6-luna",
+  "caption_reasoning_effort": "none",
   "embed_model": "text-embedding-3-small",
   "face_tolerance": 0.5,
   "people": [

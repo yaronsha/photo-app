@@ -164,11 +164,19 @@ class OpenAIProvider:
         )
         prompt = _PROMPT_TEMPLATE.format(location_line=location_line)
 
-        model = get_settings().caption_model
+        settings = get_settings()
+        model = settings.caption_model
+        effort = settings.caption_reasoning_effort
+        # Reasoning models reject temperature unless reasoning_effort is "none".
+        extra: dict = {}
+        if effort is not None:
+            extra["reasoning_effort"] = effort
+        if effort in (None, "none"):
+            extra["temperature"] = 0
         t0 = time.monotonic()
         resp = await _get_async_client().chat.completions.create(
             model=model,
-            temperature=0,
+            **extra,
             max_completion_tokens=400,
             response_format={
                 "type": "json_schema",
