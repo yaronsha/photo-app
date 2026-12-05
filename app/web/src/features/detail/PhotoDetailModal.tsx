@@ -62,11 +62,14 @@ export function PhotoDetailModal({
     if (hasNext) onNext();
   }, [hasNext, onNext]);
 
+  const collapseSheet = useCallback(() => setSheetExpanded(false), []);
+
   useKeyboardNav({
     enabled: true,
     onPrev: handlePrev,
     onNext: handleNext,
-    onClose,
+    // On phones, Esc first closes the expanded details sheet.
+    onClose: sheetExpanded ? collapseSheet : onClose,
   });
 
   const { onTouchStart, onTouchEnd } = useSwipe(handleNext, handlePrev);
@@ -112,7 +115,7 @@ export function PhotoDetailModal({
           }}
         >
           {/* Phone top bar (the desktop nav above is hidden on small screens) */}
-          <div className="md:hidden absolute top-0 inset-x-0 z-20 flex items-center justify-between px-xs pt-[env(safe-area-inset-top)] h-14 bg-black/40">
+          <div className="md:hidden absolute top-0 inset-x-0 z-20 flex items-center justify-between px-xs pt-[env(safe-area-inset-top)] h-[calc(3.5rem+env(safe-area-inset-top))] bg-black/40">
             <button
               onClick={onClose}
               className="w-11 h-11 flex items-center justify-center text-white"
@@ -121,7 +124,7 @@ export function PhotoDetailModal({
               <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
             {total > 1 && (
-              <span className="text-body-md font-medium text-white/90">
+              <span className="text-body-md font-medium text-white/90" aria-live="polite">
                 {index + 1} of {total}
               </span>
             )}

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { PhotoInfo, SearchResult } from '../../api/types';
 import { PhotoLabels } from './PhotoLabels';
 import { formatDate, formatTime, formatWeekday } from './formatTakenAt';
@@ -34,7 +34,10 @@ export function MobilePhotoSheet({
 }: MobilePhotoSheetProps) {
   const touchY0 = useRef(0);
   const touchX0 = useRef(0);
+  const startedAtTop = useRef(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const contentId = useId();
 
   const isHidden = info?.hidden ?? photo.hidden ?? false;
   const merged = info ?? photo;
@@ -53,38 +56,45 @@ export function MobilePhotoSheet({
   const onTouchStart = (e: React.TouchEvent) => {
     touchY0.current = e.touches[0].clientY;
     touchX0.current = e.touches[0].clientX;
+    // Read before the gesture scrolls the list, so a drag that scrolls back to the top doesn't also close it.
+    startedAtTop.current = (scrollRef.current?.scrollTop ?? 0) <= 0;
+    // While open, keep drags over the details from switching photos; swipe on the photo instead.
+    if (expanded) e.stopPropagation();
   };
 
   const onTouchEnd = (e: React.TouchEvent) => {
     const dy = e.changedTouches[0].clientY - touchY0.current;
     const dx = e.changedTouches[0].clientX - touchX0.current;
+    if (expanded) e.stopPropagation();
     if (Math.abs(dy) < DRAG_THRESHOLD || Math.abs(dy) < Math.abs(dx)) return;
     if (dy < 0 && !expanded) onExpandedChange(true);
-    // Only collapse from the top of the list, so scrolling back up doesn't close it.
-    if (dy > 0 && expanded && (scrollRef.current?.scrollTop ?? 0) <= 0) onExpandedChange(false);
+    if (dy > 0 && expanded && startedAtTop.current) onExpandedChange(false);
   };
 
   return (
     <section
       aria-label="Photo details"
       className={`md:hidden relative z-10 -mt-md flex flex-shrink-0 flex-col rounded-t-[20px] bg-surface pb-[env(safe-area-inset-bottom)] ${
-        expanded ? 'max-h-[62vh]' : ''
+        expanded ? 'max-h-[62dvh]' : ''
       }`}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
       <button
+        ref={handleRef}
         type="button"
         onClick={() => onExpandedChange(!expanded)}
         aria-expanded={expanded}
+        aria-controls={contentId}
         aria-label={expanded ? 'Show less' : 'Show all details'}
-        className="flex w-full flex-shrink-0 justify-center pb-xs pt-sm"
+        className="flex min-h-11 w-full flex-shrink-0 items-center justify-center"
       >
         <span className="h-1 w-9 rounded-[2px] bg-outline-variant" aria-hidden="true" />
       </button>
 
       <div
         ref={scrollRef}
+        id={contentId}
         className={`flex flex-col gap-sm px-lg pb-md ${expanded ? 'overflow-y-auto overscroll-contain' : ''}`}
       >
         <div className="flex items-center justify-between gap-md">
@@ -109,11 +119,12 @@ export function MobilePhotoSheet({
                 disabled={isTogglingHidden}
                 aria-label={isHidden ? 'Unhide photo' : 'Hide photo'}
                 title={isHidden ? 'Show this photo to everyone again' : 'Hide this photo from everyone except admins'}
-                className="flex h-11 w-11 items-center justify-center rounded-[999px] border border-outline-variant text-on-surface disabled:cursor-wait disabled:opacity-50"
+                className="flex h-11 items-center justify-center gap-xs rounded-[999px] border border-outline-variant px-md text-body-md font-medium text-on-surface disabled:cursor-wait disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   {isHidden ? 'visibility' : 'visibility_off'}
                 </span>
+                {isHidden ? 'Unhide' : 'Hide'}
               </button>
             )}
           </div>
@@ -126,7 +137,14 @@ export function MobilePhotoSheet({
         {!expanded && (
           <button
             type="button"
-            onClick={() => onExpandedChange(true)}
+            onClick={() => {
+              onExpandedChange(true);
+              // This button unmounts on expand; keep focus inside the dialog.
+              handleRef.current?.focus();
+            }}
+            aria-expanded={false}
+            aria-controls={contentId}
+            aria-label="Show labels and details"
             className="flex items-center justify-center gap-xs self-center py-xs text-label-md text-on-surface-variant"
           >
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">expand_less</span>

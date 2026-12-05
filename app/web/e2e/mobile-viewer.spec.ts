@@ -3,7 +3,8 @@ import { test, expect, devices } from '@playwright/test';
 const PHOTO = {
   id: 'p1',
   caption: 'Family celebrating a birthday with a cake in a festive setting, possibly at a community event.',
-  taken_at: '2014-03-30T19:56:00+00:00',
+  // Naive EXIF-style timestamp, as scan.py stores it.
+  taken_at: '2014-03-30T19:56:00',
   thumb_url: '/thumb/p1',
   score: 0,
   location_name: null,
@@ -21,7 +22,7 @@ const PHOTO = {
 };
 
 const { defaultBrowserType: _ignored, ...pixel } = devices['Pixel 7'];
-test.use({ ...pixel });
+test.use({ ...pixel, timezoneId: 'UTC' });
 
 test('phone viewer gives the photo most of the screen and expands details on demand', async ({ page }) => {
   await page.route('**/api/me', route => route.fulfill({ json: { auth_enabled: false, is_admin: true } }));
@@ -47,10 +48,19 @@ test('phone viewer gives the photo most of the screen and expands details on dem
   const sheetBox = (await sheet.boundingBox())!;
   expect(sheetBox.height).toBeLessThan(viewport.height * 0.3);
 
-  await sheet.getByRole('button', { name: 'Swipe up for labels and details' }).click();
+  await sheet.getByRole('button', { name: 'Show labels and details' }).click();
   await expect(sheet.getByText('Labels', { exact: true })).toBeVisible();
   await expect(sheet.getByText('birthday', { exact: true })).toBeVisible();
 
+  // Focus stays in the sheet after the expand button unmounts.
+  await expect(sheet.getByRole('button', { name: 'Show less' })).toBeFocused();
+
+  // Esc closes the open sheet first, then the viewer.
+  await page.keyboard.press('Escape');
+  await expect(sheet.getByText('Labels', { exact: true })).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Show all details' }).click();
   await sheet.getByRole('button', { name: 'Show less' }).click();
   await expect(sheet.getByText('Labels', { exact: true })).toHaveCount(0);
 
