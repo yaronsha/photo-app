@@ -192,7 +192,7 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `family_name` | Used in UI header |
 | `data_dir` | Single filesystem root: DB, photos (`data_dir/photos/`), thumbs, sidecars, anchors. Resolved relative to `config.json` if not absolute |
 | `caption_model` | OpenAI vision model. `gpt-6-luna` is the default (cheap; `gpt-4.1-nano` was shut down 2026-10-23) |
-| `caption_reasoning_effort` | Sent as `reasoning_effort` on caption requests. Default `"none"` (fast, cheap, keeps `temperature=0`). Other values (`low`…) drop `temperature`, which reasoning models reject, and spend reasoning tokens from the 400-token cap. Set `null` for non-reasoning models |
+| `caption_reasoning_effort` | Sent as `reasoning_effort` on caption requests. Default `"none"` (fast, cheap, keeps `temperature=0`). Other values (`low`…) drop `temperature`, which reasoning models reject, and spend reasoning tokens from the 400-token cap. **If you set `caption_model` to a non-reasoning model (e.g. `gpt-4o`), you must also set this to `null`, or every request is rejected.** Allowed: `none`, `low`, `medium`, `high`, `xhigh`, `max`, `null` (validated at config load) |
 | `embed_model` | Locked once corpus is embedded — change requires `data/chroma/` reset |
 | `face_tolerance` | (Phase 2) face_recognition distance threshold (lower = stricter) |
 | `people[]` | `{id, name}`, optionally `family_id` |

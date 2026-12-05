@@ -100,7 +100,7 @@ Concretely: setting `STORAGE_BACKEND=local VECTOR_BACKEND=chroma` (+ SQLite `DAT
 | OpenAI (ongoing trickle) | <$1/mo after initial backfill |
 | **Total floor** | **~$25/mo** if Supabase free fits; higher if paid DB needed |
 
-Initial backfill OpenAI cost (100K photos): ~$10-20 for captions (gpt-4.1-nano), ~$2 for embeddings.
+Initial backfill OpenAI cost (100K photos): ~$10-20 for captions (estimated with gpt-4.1-nano; gpt-6-luna lists at $0.10/$0.50 per 1M tokens, about the same), ~$2 for embeddings.
 
 ## Where to read next
 

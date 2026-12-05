@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, model_validator
 
 # Load env file only when ENV_FILE is explicitly set — no implicit .env fallback.
@@ -30,7 +32,7 @@ class Settings(BaseModel):
     # Sent as `reasoning_effort` for reasoning models (gpt-6-luna). "none" keeps
     # captions fast/cheap and lets temperature=0 apply. Set to null for
     # non-reasoning models, which reject the parameter.
-    caption_reasoning_effort: str | None = "none"
+    caption_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] | None = "none"
     embed_model: str = "text-embedding-3-small"
     face_tolerance: float = 0.5
     storage_backend: str = "local"
