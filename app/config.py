@@ -1,10 +1,9 @@
 import json
 import os
 from pathlib import Path
-
-from dotenv import load_dotenv
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, model_validator
 
 # Load env file only when ENV_FILE is explicitly set — no implicit .env fallback.

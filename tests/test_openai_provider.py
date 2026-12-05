@@ -9,8 +9,10 @@ from app.indexer.providers import openai as openai_mod
 
 from .conftest import make_png
 
+_OK_CONTENT = json.dumps({"caption": "x"})
 
-def _fake_client(content=json.dumps({"caption": "x"}), finish_reason="stop", usage=None):
+
+def _fake_client(content=_OK_CONTENT, finish_reason="stop", usage=None):
     msg = SimpleNamespace(content=content)
     resp = SimpleNamespace(
         choices=[SimpleNamespace(message=msg, finish_reason=finish_reason)], usage=usage
