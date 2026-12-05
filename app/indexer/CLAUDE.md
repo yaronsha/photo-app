@@ -23,7 +23,7 @@ If you add a new step that runs concurrently with caption/embed, follow the same
 
 Pattern in `caption.py`:
 ```python
-CAPTION_SCHEMA_VERSION = 2
+CAPTION_SCHEMA_VERSION = 4
 ```
 
 Re-run condition:
@@ -45,7 +45,8 @@ Bumping triggers re-process of all rows next run, no `--reindex` needed.
 - OpenAI structured output via JSON Schema (`response_format=json_schema`, `strict=true`)
 - Image resized to `MAX_SIDE=512` JPEG before send (cost reduction, OpenAI `detail=low`)
 - Location hint: `location_name` if present, else `lat,lng` (4-decimal)
-- `temperature=0`, `max_tokens=400`
+- `max_completion_tokens=400`; `reasoning_effort` from `caption_reasoning_effort` (default `none`). `temperature=0` only when the effort is `none` or null
+- A reply with `finish_reason != "stop"` or empty content raises, so the photo is skipped and retried next run
 - Conservative prompt: prefer `"unclear"` / `"other"` / `null` over guessing
 - Captions never contain names — names attach via `photo_people` (Google tags or face match)
 

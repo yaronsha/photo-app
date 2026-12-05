@@ -65,7 +65,7 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and command refere
 | Backend | Python 3.11+ · FastAPI · uvicorn |
 | Metadata | SQLite via SQLAlchemy 2.0 ORM (WAL) — Postgres-ready |
 | Vectors | ChromaDB (local persistent) |
-| Vision LLM | OpenAI `gpt-4.1-nano` (Phase 1 default) |
+| Vision LLM | OpenAI `gpt-6-luna` (default; `gpt-4.1-nano` was shut down 2026-10-23) |
 | Embeddings | OpenAI `text-embedding-3-small` |
 | Faces _(Phase 2)_ | `face_recognition` (dlib, local) |
 | Frontend | Vanilla HTML / JS / CSS |

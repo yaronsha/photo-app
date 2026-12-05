@@ -164,11 +164,21 @@ class OpenAIProvider:
         )
         prompt = _PROMPT_TEMPLATE.format(location_line=location_line)
 
-        model = get_settings().caption_model
+        settings = get_settings()
+        model = settings.caption_model
+        effort = settings.caption_reasoning_effort
+        # effort=None: non-reasoning model -> omit reasoning_effort, send temperature.
+        # effort="none": reasoning model with reasoning off -> temperature allowed.
+        # Any other effort: reasoning models reject temperature, so omit it.
+        extra: dict[str, object] = {}
+        if effort is not None:
+            extra["reasoning_effort"] = effort
+        if effort in (None, "none"):
+            extra["temperature"] = 0
         t0 = time.monotonic()
         resp = await _get_async_client().chat.completions.create(
             model=model,
-            temperature=0,
+            **extra,
             max_completion_tokens=400,
             response_format={
                 "type": "json_schema",
@@ -206,7 +216,16 @@ class OpenAIProvider:
             )
         )
 
-        text = resp.choices[0].message.content or "{}"
+        choice = resp.choices[0]
+        text = choice.message.content
+        # Raise (photo is skipped and retried next run) rather than return a
+        # partial dict: a truncated reply, e.g. reasoning tokens eating the
+        # 400-token cap, would otherwise surface as a KeyError in caption.py.
+        if choice.finish_reason != "stop" or not text:
+            raise ValueError(
+                f"incomplete caption response: finish_reason={choice.finish_reason!r}, "
+                f"content_len={len(text or '')}"
+            )
         return json.loads(text)
 
     def embed(self, text: str) -> list[float]:

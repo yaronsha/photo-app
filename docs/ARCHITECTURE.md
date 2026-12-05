@@ -34,7 +34,7 @@
 | Backend | Python 3.11+ · FastAPI · uvicorn |
 | Metadata DB | SQLite via SQLAlchemy 2.0 ORM (WAL mode, foreign keys ON) — `DATABASE_URL` env can swap in Postgres later |
 | Vector DB | ChromaDB (PersistentClient, cosine space) |
-| Vision LLM | OpenAI `gpt-4.1-nano` (config: `caption_model`) |
+| Vision LLM | OpenAI `gpt-6-luna` (config: `caption_model`, `caption_reasoning_effort`) |
 | Embeddings | OpenAI `text-embedding-3-small` (config: `embed_model`) |
 | Reverse geocode | `reverse_geocoder` (offline GeoNames) |
 | EXIF | `exifread` + `pillow-heif` for HEIC |
