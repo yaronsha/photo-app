@@ -1,4 +1,4 @@
-"""Each indexer step decodes HEIC when run on its own (no scan.py import)."""
+"""Indexer image decoding: HEIC per step, EXIF orientation for captions."""
 
 import io
 
@@ -25,3 +25,16 @@ def test_caption_resize_decodes_heic():
     out, mime = _resize(_heic_bytes())
     assert mime == "image/jpeg"
     assert max(Image.open(io.BytesIO(out)).size) == MAX_SIDE
+
+
+def test_caption_resize_applies_exif_orientation():
+    from app.indexer.providers.openai import _resize
+
+    # Landscape pixels tagged Orientation=6 (rotate 90 CW) display as portrait.
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.new("RGB", (800, 400), "blue").save(buf, "JPEG", exif=exif)
+    out, _ = _resize(buf.getvalue())
+    w, h = Image.open(io.BytesIO(out)).size
+    assert h > w

@@ -5,7 +5,7 @@ import json
 import time
 
 from openai import AsyncOpenAI, OpenAI
-from PIL import Image
+from PIL import Image, ImageOps
 
 from ...config import get_settings
 
@@ -31,7 +31,9 @@ MAX_SIDE = 512
 
 
 def _resize(data: bytes) -> tuple[bytes, str]:
-    img = Image.open(io.BytesIO(data)).convert("RGB")
+    # Apply the EXIF Orientation tag (like the thumb paths) so phone photos
+    # stored sideways reach the model upright.
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
     img.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=85)

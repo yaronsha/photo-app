@@ -44,7 +44,7 @@ Bumping triggers re-process of all rows next run, no `--reindex` needed.
 
 - OpenAI structured output via JSON Schema (`response_format=json_schema`, `strict=true`)
 - HEIC originals decode via the `pillow-heif` opener registered in `app/indexer/__init__.py` (works with `--step caption` alone)
-- Image resized to `MAX_SIDE=512` JPEG before send (cost reduction, OpenAI `detail=low`)
+- EXIF orientation applied (`ImageOps.exif_transpose`), then image resized to `MAX_SIDE=512` JPEG before send (cost reduction, OpenAI `detail=low`)
 - Location hint: `location_name` if present, else `lat,lng` (4-decimal)
 - `max_completion_tokens=400`; `reasoning_effort` from `caption_reasoning_effort` (default `none`). `temperature=0` only when the effort is `none` or null
 - A reply with `finish_reason != "stop"` or empty content raises, so the photo is skipped and retried next run
