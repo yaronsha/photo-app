@@ -3,10 +3,15 @@ import io
 import json
 import time
 
+import pillow_heif
 from openai import AsyncOpenAI, OpenAI
 from PIL import Image
 
 from ...config import get_settings
+
+# The caption step can run on its own (`--step caption`), without scan.py
+# having registered the HEIF opener, so register it here too.
+pillow_heif.register_heif_opener()
 
 _async_client: AsyncOpenAI | None = None
 _sync_client: OpenAI | None = None
