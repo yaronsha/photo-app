@@ -21,15 +21,19 @@ const PHOTO = {
   hidden: false,
 };
 
+const PHOTO2 = { ...PHOTO, id: 'p2', thumb_url: '/thumb/p2', caption: 'Blowing out the candles', taken_at: '2014-03-31T10:00:00' };
+
 const { defaultBrowserType: _ignored, ...pixel } = devices['Pixel 7'];
 test.use({ ...pixel, timezoneId: 'UTC' });
 
 test('phone viewer gives the photo most of the screen and expands details on demand', async ({ page }) => {
   await page.route('**/api/me', route => route.fulfill({ json: { auth_enabled: false, is_admin: true } }));
   await page.route('**/people', route => route.fulfill({ json: [] }));
-  await page.route('**/search**', route => route.fulfill({ json: { results: [PHOTO], has_more: false } }));
+  await page.route('**/search**', route => route.fulfill({ json: { results: [PHOTO, PHOTO2], has_more: false } }));
   await page.route('**/photo/p1/info', route => route.fulfill({ json: PHOTO }));
+  await page.route('**/photo/p2/info', route => route.fulfill({ json: PHOTO2 }));
   await page.route(/\/(thumb|photo)\/p1$/, route => route.fulfill({ status: 404 }));
+  await page.route(/\/(thumb|photo)\/p2$/, route => route.fulfill({ status: 404 }));
 
   await page.goto('/?q=birthday');
   await page.getByRole('img', { name: PHOTO.caption }).first().click();
@@ -63,6 +67,15 @@ test('phone viewer gives the photo most of the screen and expands details on dem
   await sheet.getByRole('button', { name: 'Show all details' }).click();
   await sheet.getByRole('button', { name: 'Show less' }).click();
   await expect(sheet.getByText('Labels', { exact: true })).toHaveCount(0);
+
+  // Prev/next live in the sheet on phones, not over the photo.
+  await expect(viewer.getByRole('button', { name: 'Next photo' })).toHaveCount(1);
+  await expect(sheet.getByRole('button', { name: 'Previous photo' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Next photo' }).click();
+  await expect(sheet.getByText('March 31, 2014')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Next photo' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Previous photo' }).click();
+  await expect(sheet.getByText('March 30, 2014')).toBeVisible();
 
   await viewer.getByRole('button', { name: 'Close photo viewer' }).click();
   await expect(viewer).toHaveCount(0);

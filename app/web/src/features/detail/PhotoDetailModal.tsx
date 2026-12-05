@@ -131,11 +131,11 @@ export function PhotoDetailModal({
             <span className="w-11" aria-hidden="true" />
           </div>
 
-          {/* Prev button */}
+          {/* Prev/next over the photo on desktop; phones get them in the details sheet */}
           {hasPrev && (
             <button
               onClick={handlePrev}
-              className="absolute left-md z-10 p-md rounded-full bg-black/20 hover:bg-black/50 text-white transition-all backdrop-blur-md"
+              className="hidden md:block absolute left-md z-10 p-md rounded-full bg-black/20 hover:bg-black/50 text-white transition-all backdrop-blur-md"
               aria-label="Previous photo"
             >
               <span className="material-symbols-outlined text-[32px]">chevron_left</span>
@@ -166,7 +166,7 @@ export function PhotoDetailModal({
             <button
               onClick={isLoadingNext ? undefined : handleNext}
               disabled={isLoadingNext}
-              className={`absolute right-md z-10 p-md rounded-full text-white transition-all backdrop-blur-md ${
+              className={`hidden md:block absolute right-md z-10 p-md rounded-full text-white transition-all backdrop-blur-md ${
                 isLoadingNext ? 'bg-black/10 cursor-wait' : 'bg-black/20 hover:bg-black/50'
               }`}
               aria-label={isLoadingNext ? 'Loading more photos' : 'Next photo'}
@@ -195,6 +195,9 @@ export function PhotoDetailModal({
           isLoadingInfo={isLoadingInfo}
           expanded={sheetExpanded}
           onExpandedChange={setSheetExpanded}
+          onPrev={hasPrev ? handlePrev : undefined}
+          onNext={hasNext ? handleNext : undefined}
+          isLoadingNext={isLoadingNext}
           isAdmin={isAdmin}
           onToggleHidden={onToggleHidden}
           isTogglingHidden={isTogglingHidden}
