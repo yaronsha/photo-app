@@ -88,3 +88,4 @@ def test_reasoning_effort_validated():
     with pytest.raises(ValidationError):
         Settings(family_name="x", data_dir="/tmp", caption_reasoning_effort="minimal")
     assert Settings(family_name="x", data_dir="/tmp", caption_reasoning_effort=None).caption_reasoning_effort is None
+
