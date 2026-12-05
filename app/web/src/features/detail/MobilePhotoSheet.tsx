@@ -11,7 +11,10 @@ interface MobilePhotoSheetProps {
   isLoadingInfo: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
-  /** Omitted when there is no previous/next photo. */
+  /**
+   * Omitted when there is no previous/next photo. The arrows then stay mounted
+   * but aria-disabled (not `disabled`), so a focused arrow keeps focus at the ends.
+   */
   onPrev?: () => void;
   onNext?: () => void;
   isLoadingNext?: boolean;
@@ -88,18 +91,15 @@ export function MobilePhotoSheet({
       onTouchEnd={onTouchEnd}
     >
       <div className="flex flex-shrink-0 items-center px-sm pt-xs">
-        {onPrev ? (
-          <button
-            type="button"
-            onClick={onPrev}
-            aria-label="Previous photo"
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface hover:bg-surface-container-low"
-          >
-            <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_left</span>
-          </button>
-        ) : (
-          <span className="w-11 flex-shrink-0" aria-hidden="true" />
-        )}
+        <button
+          type="button"
+          onClick={onPrev}
+          aria-disabled={!onPrev}
+          aria-label="Previous photo"
+          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface active:bg-surface-container-low aria-disabled:opacity-30"
+        >
+          <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_left</span>
+        </button>
         <button
           ref={handleRef}
           type="button"
@@ -111,23 +111,21 @@ export function MobilePhotoSheet({
         >
           <span className="h-1 w-9 rounded-[2px] bg-outline-variant" aria-hidden="true" />
         </button>
-        {onNext ? (
-          <button
-            type="button"
-            onClick={isLoadingNext ? undefined : onNext}
-            disabled={isLoadingNext}
-            aria-label={isLoadingNext ? 'Loading more photos' : 'Next photo'}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface hover:bg-surface-container-low disabled:cursor-wait"
-          >
-            {isLoadingNext ? (
-              <span className="h-6 w-6 animate-spin rounded-[999px] border-2 border-outline-variant border-t-on-surface" aria-hidden="true" />
-            ) : (
-              <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_right</span>
-            )}
-          </button>
-        ) : (
-          <span className="w-11 flex-shrink-0" aria-hidden="true" />
-        )}
+        <button
+          type="button"
+          onClick={isLoadingNext ? undefined : onNext}
+          aria-disabled={!onNext || isLoadingNext}
+          aria-label={isLoadingNext ? 'Loading more photos' : 'Next photo'}
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[999px] text-on-surface active:bg-surface-container-low ${
+            isLoadingNext ? 'cursor-wait' : 'aria-disabled:opacity-30'
+          }`}
+        >
+          {isLoadingNext ? (
+            <span className="h-6 w-6 animate-spin rounded-[999px] border-2 border-outline-variant border-t-on-surface" aria-hidden="true" />
+          ) : (
+            <span className="material-symbols-outlined text-[28px]" aria-hidden="true">chevron_right</span>
+          )}
+        </button>
       </div>
 
       <div

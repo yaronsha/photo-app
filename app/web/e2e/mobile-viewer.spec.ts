@@ -70,11 +70,16 @@ test('phone viewer gives the photo most of the screen and expands details on dem
 
   // Prev/next live in the sheet on phones, not over the photo.
   await expect(viewer.getByRole('button', { name: 'Next photo' })).toHaveCount(1);
-  await expect(sheet.getByRole('button', { name: 'Previous photo' })).toHaveCount(0);
-  await sheet.getByRole('button', { name: 'Next photo' }).click();
+  const prev = sheet.getByRole('button', { name: 'Previous photo' });
+  const next = sheet.getByRole('button', { name: 'Next photo' });
+  await expect(prev).toHaveAttribute('aria-disabled', 'true');
+  await next.focus();
+  await next.click();
   await expect(sheet.getByText('March 31, 2014')).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Next photo' })).toHaveCount(0);
-  await sheet.getByRole('button', { name: 'Previous photo' }).click();
+  // At the last photo, Next stays in place (aria-disabled) and keeps focus.
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await expect(next).toBeFocused();
+  await prev.click();
   await expect(sheet.getByText('March 30, 2014')).toBeVisible();
 
   await viewer.getByRole('button', { name: 'Close photo viewer' }).click();
