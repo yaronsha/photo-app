@@ -18,34 +18,48 @@ export function LoginPage() {
   );
   const [loading, setLoading] = useState(false);
   const gisButton = useRef<HTMLDivElement>(null);
-  const useGis = Boolean(googleClientId && supabase);
+  // Falls back to the redirect button if GIS can't load (blocked script,
+  // privacy extension, initialize throwing).
+  const [gisFailed, setGisFailed] = useState(false);
+  const useGis = Boolean(googleClientId && supabase) && !gisFailed;
 
   // Google's own button (GIS): the chooser names this site, not supabase.co.
   useEffect(() => {
     if (!useGis || !googleClientId || !supabase) return;
+    const clientId = googleClientId;
     const client = supabase;
     let cancelled = false;
-    (async () => {
+
+    // Each attempt gets a fresh nonce: called on mount and again after any
+    // failed sign-in, so a retry never reuses the previous nonce.
+    const setup = async () => {
       try {
         const [gis, nonce] = await Promise.all([loadGis(), makeNonce()]);
         if (cancelled || !gisButton.current) return;
         gis.initialize({
-          client_id: googleClientId,
+          client_id: clientId,
           nonce: nonce.hashed,
           use_fedcm_for_button: true,
           callback: async ({ credential }) => {
             setLoading(true);
             setError(null);
-            const { error } = await client.auth.signInWithIdToken({
-              provider: 'google',
-              token: credential,
-              nonce: nonce.raw,
-            });
-            if (error) {
-              setError(REDIRECT_MESSAGES.failed);
-              setLoading(false);
+            let failed = false;
+            try {
+              const { error } = await client.auth.signInWithIdToken({
+                provider: 'google',
+                token: credential,
+                nonce: nonce.raw,
+              });
+              failed = Boolean(error);
+            } catch {
+              failed = true;
             }
             // On success, onAuthStateChange swaps LoginPage out.
+            if (failed && !cancelled) {
+              setError(REDIRECT_MESSAGES.failed);
+              setLoading(false);
+              void setup();
+            }
           },
         });
         gis.renderButton(gisButton.current, {
@@ -53,12 +67,13 @@ export function LoginPage() {
           theme: 'outline',
           size: 'large',
           text: 'signin_with',
-          width: gisButton.current.offsetWidth || 320,
+          width: Math.min(gisButton.current.offsetWidth || 320, 400),
         });
       } catch {
-        if (!cancelled) setError('Could not load Google sign-in. Please refresh.');
+        if (!cancelled) setGisFailed(true);
       }
-    })();
+    };
+    void setup();
     return () => {
       cancelled = true;
     };
@@ -95,7 +110,14 @@ export function LoginPage() {
           Sign in with your Google account to continue.
         </p>
         {useGis ? (
-          <div ref={gisButton} className="w-full flex justify-center min-h-[44px]" />
+          <>
+            <div
+              ref={gisButton}
+              aria-busy={loading}
+              className={`w-full flex justify-center min-h-[44px] ${loading ? 'opacity-50 pointer-events-none' : ''}`}
+            />
+            {loading && <p className="text-center text-sm opacity-80">Signing in…</p>}
+          </>
         ) : (
           <button
             type="button"

@@ -220,7 +220,7 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `CRON_SECRET` | — | Shared bearer for `/api/index-batch` (phase 4). Cron gate is bypassed when unset |
 | `VITE_SUPABASE_URL` | — | Frontend build-time: Supabase project URL. Setting both this and the anon key enables the Google OAuth login gate |
 | `VITE_SUPABASE_ANON_KEY` | — | Frontend build-time: Supabase anon public key |
-| `VITE_GOOGLE_CLIENT_ID` | — | Frontend build-time: Google OAuth Web client ID (the one configured in Supabase's Google provider). When set, the login page uses Google's own sign-in button + `signInWithIdToken`, so Google's chooser names this site instead of `<ref>.supabase.co`. The site's origin must be listed under the client's **Authorized JavaScript origins**. Unset = old redirect flow |
+| `VITE_GOOGLE_CLIENT_ID` | — | Frontend build-time: Google OAuth Web client ID (the one configured in Supabase's Google provider). When set, the login page uses Google's own sign-in button + `signInWithIdToken`, so Google's chooser names this site instead of `<ref>.supabase.co`. The site's origin must be listed under the client's **Authorized JavaScript origins**, the client ID must be in Supabase → Auth → Providers → Google → **Client IDs** (web client first) or the token's `aud` is rejected, and **Skip nonce check** must stay off. Falls back to the redirect flow if Google's script can't load. Unset = old redirect flow |
 
 ## Common Tasks
 
