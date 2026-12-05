@@ -4,6 +4,7 @@ import { usePhotoInfo } from '../../api/queries';
 import { useKeyboardNav } from '../../hooks/useKeyboardNav';
 import { useSwipe } from '../../hooks/useSwipe';
 import { PhotoSidebar } from './PhotoSidebar';
+import { MobilePhotoSheet } from './MobilePhotoSheet';
 
 interface PhotoDetailModalProps {
   photo: SearchResult;
@@ -35,6 +36,8 @@ export function PhotoDetailModal({
   isTogglingHidden = false,
 }: PhotoDetailModalProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
+  // Phone details sheet; stays open across photos so details can be browsed.
+  const [sheetExpanded, setSheetExpanded] = useState(false);
 
   const { data: info, isLoading: isLoadingInfo } = usePhotoInfo(photo.id);
 
@@ -78,7 +81,7 @@ export function PhotoDetailModal({
       onTouchEnd={onTouchEnd}
     >
       {/* Top nav bar */}
-      <nav className="bg-surface border-b border-outline-variant flex justify-between items-center px-margin-desktop py-md flex-shrink-0">
+      <nav className="hidden md:flex bg-surface border-b border-outline-variant justify-between items-center px-margin-desktop py-md flex-shrink-0">
         <div className="flex items-center gap-xl">
           <span className="text-headline-md font-bold text-primary">Gallery Pro</span>
         </div>
@@ -101,7 +104,30 @@ export function PhotoDetailModal({
       {/* Main area */}
       <main className="flex flex-col md:flex-row flex-1 overflow-hidden">
         {/* Photo viewer */}
-        <div className="relative flex-1 bg-black flex items-center justify-center group overflow-hidden">
+        <div
+          className="relative flex-1 min-h-0 bg-black flex items-center justify-center group overflow-hidden"
+          onClick={e => {
+            // On phones, tapping the photo closes the expanded details sheet.
+            if (sheetExpanded && !(e.target as HTMLElement).closest('button')) setSheetExpanded(false);
+          }}
+        >
+          {/* Phone top bar (the desktop nav above is hidden on small screens) */}
+          <div className="md:hidden absolute top-0 inset-x-0 z-20 flex items-center justify-between px-xs pt-[env(safe-area-inset-top)] h-14 bg-black/40">
+            <button
+              onClick={onClose}
+              className="w-11 h-11 flex items-center justify-center text-white"
+              aria-label="Close photo viewer"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+            {total > 1 && (
+              <span className="text-body-md font-medium text-white/90">
+                {index + 1} of {total}
+              </span>
+            )}
+            <span className="w-11" aria-hidden="true" />
+          </div>
+
           {/* Prev button */}
           {hasPrev && (
             <button
@@ -125,7 +151,7 @@ export function PhotoDetailModal({
             key={photo.id}
             src={`/photo/${photo.id}`}
             alt={photo.caption ?? ''}
-            className={`max-w-full max-h-full object-contain shadow-2xl transition-opacity duration-300 ${
+            className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-300 ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
             onLoad={() => setImgLoaded(true)}
@@ -156,6 +182,16 @@ export function PhotoDetailModal({
           photo={photo}
           info={info}
           isLoadingInfo={isLoadingInfo}
+          isAdmin={isAdmin}
+          onToggleHidden={onToggleHidden}
+          isTogglingHidden={isTogglingHidden}
+        />
+        <MobilePhotoSheet
+          photo={photo}
+          info={info}
+          isLoadingInfo={isLoadingInfo}
+          expanded={sheetExpanded}
+          onExpandedChange={setSheetExpanded}
           isAdmin={isAdmin}
           onToggleHidden={onToggleHidden}
           isTogglingHidden={isTogglingHidden}
