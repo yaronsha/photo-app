@@ -98,7 +98,7 @@ Do **not** rely on `User-Agent: vercel-cron/1.0` or `X-Vercel-Cron` — both can
 
 - `app/web/src/lib/supabase.ts` — creates the client iff `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` are set. Exports `supabase` (or `null`) and `isAuthEnabled`. Mirrors the backend's opt-in model.
 - `app/web/src/lib/session.ts` — `useSession()` hook returns `{ session, loading }`. Subscribes to `onAuthStateChange`.
-- `app/web/src/features/auth/LoginPage.tsx` — single "Sign in with Google" button calling `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`.
+- `app/web/src/features/auth/LoginPage.tsx` — "Sign in with Google". When `VITE_GOOGLE_CLIENT_ID` is set it renders Google's own button (GIS, `lib/googleSignIn.ts`) and passes the ID token + nonce to `supabase.auth.signInWithIdToken`, so Google shows this site's name rather than `<ref>.supabase.co`. Otherwise it falls back to `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`.
 - `app/web/src/App.tsx` — gates routes: if `isAuthEnabled && !session` → `<LoginPage/>`, else app.
 - `app/web/src/api/client.ts` — `apiFetch` reads the active session and injects `Authorization: Bearer <access_token>` on every JSON request.
 
