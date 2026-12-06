@@ -5,7 +5,16 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
-import { fetchMe, fetchPeople, fetchSearch, fetchPhotoInfo, setPhotoHidden } from './client';
+import {
+  fetchAlbum,
+  fetchAlbumPhotos,
+  fetchAlbums,
+  fetchMe,
+  fetchPeople,
+  fetchSearch,
+  fetchPhotoInfo,
+  setPhotoHidden,
+} from './client';
 import type { SearchParams, SearchResponse, SearchResult } from './types';
 
 const LIMIT = 50;
@@ -27,6 +36,8 @@ export interface SearchFilters {
   peopleMode: 'any' | 'all';
   /** Admin "Hidden" view: only hidden photos, works with no other filter. */
   hiddenOnly?: boolean;
+  /** Limit search/browse to one album ("Album: X" chip). */
+  albumId?: string;
 }
 
 export function hasAnyFilter(filters: SearchFilters): boolean {
@@ -35,7 +46,8 @@ export function hasAnyFilter(filters: SearchFilters): boolean {
     filters.dateFrom ||
     filters.dateTo ||
     filters.personIds.length ||
-    filters.hiddenOnly
+    filters.hiddenOnly ||
+    filters.albumId
   );
 }
 
@@ -56,6 +68,7 @@ export function useSearchInfinite(filters: SearchFilters) {
         params.people_mode = filters.peopleMode;
       }
       if (filters.hiddenOnly) params.hidden = 'only';
+      if (filters.albumId) params.album_id = filters.albumId;
       return fetchSearch(params);
     },
     initialPageParam: 0,
@@ -86,6 +99,42 @@ export function useMe(userKey: string | null, enabled = true) {
     staleTime: Infinity,
     retry: false,
     enabled,
+  });
+}
+
+export function useAlbums() {
+  return useQuery({
+    queryKey: ['albums'],
+    queryFn: fetchAlbums,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useAlbum(albumId: string | undefined) {
+  return useQuery({
+    queryKey: ['album', albumId],
+    queryFn: () => fetchAlbum(albumId!),
+    enabled: !!albumId,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+const ALBUM_PAGE = 100;
+
+/** One album's photos in taken order; `day` (YYYY-MM-DD) keeps one day. */
+export function useAlbumPhotosInfinite(albumId: string | undefined, day: string) {
+  return useInfiniteQuery({
+    queryKey: ['albumPhotos', albumId, day],
+    queryFn: ({ pageParam = 0 }) =>
+      fetchAlbumPhotos(albumId!, { day: day || undefined, limit: ALBUM_PAGE, offset: pageParam as number }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      if (!lastPage.has_more) return undefined;
+      return allPages.reduce((sum, page) => sum + page.results.length, 0);
+    },
+    enabled: !!albumId,
+    staleTime: 30_000,
   });
 }
 
@@ -122,6 +171,10 @@ export function useSetPhotoHidden() {
         predicate: q => q.queryKey[0] === 'search' && !leaving(q),
       });
       queryClient.invalidateQueries({ queryKey: ['photoInfo', photoId] });
+      // Album pages and counts only show visible photos.
+      queryClient.invalidateQueries({ queryKey: ['albumPhotos'] });
+      queryClient.invalidateQueries({ queryKey: ['album'] });
+      queryClient.invalidateQueries({ queryKey: ['albums'] });
     },
   });
 }

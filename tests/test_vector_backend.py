@@ -70,6 +70,17 @@ class TestChromaBackend:
         assert "p2020" in ids
         assert "p2021" not in ids
 
+    def test_photo_ids_restrict_candidates(self, backend):
+        backend.upsert("p_a", VEC_A, "model-x", 2020)
+        backend.upsert("p_b", VEC_B, "model-x", 2020)
+        results = backend.query(VEC_QUERY, n=1, photo_ids=["p_b"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert backend.query(VEC_QUERY, n=1, photo_ids=[]) == []
+        # Ids with no embedding yet are skipped, not an error.
+        results = backend.query(VEC_QUERY, n=5, photo_ids=["p_b", "not_embedded"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert backend.query(VEC_QUERY, n=5, photo_ids=["not_embedded"]) == []
+
     def test_distinct_embed_models(self, backend):
         backend.upsert("p1", VEC_A, "model-x", 2020)
         models = backend.distinct_embed_models()
@@ -119,6 +130,17 @@ class TestPgvectorBackend:
         ids = [r[0] for r in results]
         assert "p2020" in ids
         assert "p2021" not in ids
+
+    def test_photo_ids_restrict_candidates(self, pg_backend, pg_session_factory):
+        _seed_pg_photo(pg_session_factory, "p_a")
+        _seed_pg_photo(pg_session_factory, "p_b")
+        pg_backend.upsert("p_a", VEC_A, "model-x", 2020)
+        pg_backend.upsert("p_b", VEC_B, "model-x", 2020)
+        results = pg_backend.query(VEC_QUERY, n=1, photo_ids=["p_b"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert pg_backend.query(VEC_QUERY, n=1, photo_ids=[]) == []
+        results = pg_backend.query(VEC_QUERY, n=5, photo_ids=["p_b", "not_embedded"])
+        assert [r[0] for r in results] == ["p_b"]
 
     def test_distinct_embed_models(self, pg_backend, pg_session_factory):
         _seed_pg_photo(pg_session_factory, "p1")

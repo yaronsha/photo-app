@@ -42,7 +42,10 @@ class PgvectorBackend:
         qvec: list[float],
         n: int,
         year_filter: int | None = None,
+        photo_ids: list[str] | None = None,
     ) -> list[tuple[str, float]]:
+        if photo_ids is not None and not photo_ids:
+            return []
         stmt = (
             select(
                 Embedding.photo_id,
@@ -53,6 +56,8 @@ class PgvectorBackend:
         )
         if year_filter is not None:
             stmt = stmt.where(Embedding.year == year_filter)
+        if photo_ids is not None:
+            stmt = stmt.where(Embedding.photo_id.in_(photo_ids))
         with self._sf() as session:
             rows = session.execute(stmt).all()
         return [(r.photo_id, r.dist) for r in rows]

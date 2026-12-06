@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from ..config import get_settings
 from ..db import Person, Photo, PhotoPerson, get_session, init_schema
+from ..search import albums as album_queries
 from ..search.query import search as do_search
 from ..storage import get_storage
 from ..storage.base import KeyNotFound
@@ -107,6 +108,7 @@ def search_endpoint(
     people_mode: str = Query("any"),
     include_docs: bool = Query(False),
     hidden: str = Query("exclude"),
+    album_id: str | None = Query(None),
     claims: dict = Depends(require_auth),
 ):
     lo = _validate_iso_date(date_from, "date_from")
@@ -127,32 +129,64 @@ def search_endpoint(
         people_mode=people_mode,
         include_docs=include_docs,
         hidden=hidden,
+        album_id=album_id or None,
     )
+    return {"results": [_result_json(r) for r in results], "has_more": has_more}
+
+
+def _result_json(r) -> dict:
     return {
-        "results": [
-            {
-                "id": r.id,
-                "caption": r.caption,
-                "taken_at": r.taken_at,
-                "thumb_url": f"/thumb/{r.id}",
-                "score": r.score,
-                "location_name": r.location_name,
-                "tags": r.tags or [],
-                "people": r.people or [],
-                "activities": r.activities or [],
-                "content_type": r.content_type,
-                "subject_type": r.subject_type,
-                "setting_type": r.setting_type,
-                "sharpness": r.sharpness,
-                "face_clarity_score": r.face_clarity_score,
-                "primary_focus": r.primary_focus,
-                "indoor_outdoor": r.indoor_outdoor,
-                "hidden": r.hidden,
-            }
-            for r in results
-        ],
-        "has_more": has_more,
+        "id": r.id,
+        "caption": r.caption,
+        "taken_at": r.taken_at,
+        "thumb_url": f"/thumb/{r.id}",
+        "score": r.score,
+        "location_name": r.location_name,
+        "tags": r.tags or [],
+        "people": r.people or [],
+        "activities": r.activities or [],
+        "content_type": r.content_type,
+        "subject_type": r.subject_type,
+        "setting_type": r.setting_type,
+        "sharpness": r.sharpness,
+        "face_clarity_score": r.face_clarity_score,
+        "primary_focus": r.primary_focus,
+        "indoor_outdoor": r.indoor_outdoor,
+        "hidden": r.hidden,
     }
+
+
+# Album endpoints live under /api/ because /albums is a frontend route
+# (the Worker sends /api/* to the container, everything else to the SPA).
+@app.get("/api/albums")
+def albums_endpoint(_claims: dict = Depends(require_auth)):
+    with get_session() as session:
+        return album_queries.list_albums(session)
+
+
+@app.get("/api/albums/{album_id}")
+def album_endpoint(album_id: str, _claims: dict = Depends(require_auth)):
+    with get_session() as session:
+        album = album_queries.get_album(session, album_id)
+    if album is None:
+        raise HTTPException(status_code=404, detail="Album not found")
+    return album
+
+
+@app.get("/api/albums/{album_id}/photos")
+def album_photos_endpoint(
+    album_id: str,
+    day: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    _claims: dict = Depends(require_auth),
+):
+    day = _validate_iso_date(day, "day")
+    with get_session() as session:
+        results, has_more = album_queries.album_photos(
+            session, album_id, day=day, limit=limit, offset=offset
+        )
+    return {"results": [_result_json(r) for r in results], "has_more": has_more}
 
 
 @app.get("/thumb/{photo_id}")
@@ -209,6 +243,7 @@ def photo_info(photo_id: str, claims: dict = Depends(require_auth)):
             .join(PhotoPerson, PhotoPerson.person_id == Person.id)
             .where(PhotoPerson.photo_id == photo_id)
         ).all()
+        albums = album_queries.albums_for_photo(session, photo_id)
 
         return {
             "id": photo_id,
@@ -227,6 +262,7 @@ def photo_info(photo_id: str, claims: dict = Depends(require_auth)):
             "sharpness": photo.sharpness,
             "face_clarity_score": photo.face_clarity_score,
             "hidden": photo.hidden_at is not None,
+            "albums": albums,
         }
 
 
@@ -416,5 +452,7 @@ def index():
 
 
 @app.get("/games")
-def games_route():
+@app.get("/albums")
+@app.get("/albums/{album_id}")
+def spa_route(album_id: str | None = None):
     return FileResponse(str(_DIST_DIR / "index.html"))

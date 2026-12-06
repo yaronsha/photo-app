@@ -32,6 +32,20 @@ export function SideNav({ user }: { user?: AuthUser | null }) {
         </NavLink>
 
         <NavLink
+          to="/albums"
+          className={({ isActive }) =>
+            `flex items-center gap-md px-md py-sm font-bold rounded-full transition-all duration-200 text-label-md ${
+              isActive
+                ? 'text-primary bg-secondary-container translate-x-1'
+                : 'text-on-surface-variant hover:bg-surface-container-high'
+            }`
+          }
+        >
+          <span className="material-symbols-outlined">photo_album</span>
+          <span>Albums</span>
+        </NavLink>
+
+        <NavLink
           to="/games"
           className={({ isActive }) =>
             `flex items-center gap-md px-md py-sm font-bold rounded-full transition-all duration-200 text-label-md ${

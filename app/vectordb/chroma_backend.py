@@ -30,12 +30,21 @@ class ChromaBackend:
         qvec: list[float],
         n: int,
         year_filter: int | None = None,
+        photo_ids: list[str] | None = None,
     ) -> list[tuple[str, float]]:
         where = {"year": year_filter} if year_filter is not None else None
+        kwargs = {}
+        if photo_ids is not None:
+            # Chroma errors on ids it doesn't hold (photos not embedded yet).
+            present = self._collection.get(ids=photo_ids, include=[])["ids"] if photo_ids else []
+            if not present:
+                return []
+            kwargs["ids"] = present
         results = self._collection.query(
             query_embeddings=[qvec],
             n_results=n,
             where=where,
+            **kwargs,
         )
         ids: list[str] = results["ids"][0] if results["ids"] else []
         distances: list[float] = results["distances"][0] if results["distances"] else []

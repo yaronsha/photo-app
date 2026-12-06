@@ -11,6 +11,7 @@ import { TopBar } from '../../layout/TopBar';
 import { PeopleFilter } from './PeopleFilter';
 import { DateRangeChip } from './DateRangeChip';
 import { DateRangePopover } from './DateRangePopover';
+import { AlbumFilter } from './AlbumFilter';
 import { PhotoGrid } from './PhotoGrid';
 import { Pagination } from './Pagination';
 import { PhotoDetailModal } from '../detail/PhotoDetailModal';
@@ -36,6 +37,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [, setSearchParams] = useSearchParams();
   const [personIds, setPersonIds] = useSearchParamArray('person_id');
   const [peopleMode, setPeopleMode] = useSearchParamString('people_mode', 'any');
+  const [albumId, setAlbumId] = useSearchParamString('album');
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
@@ -82,6 +84,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
     personIds,
     peopleMode: (peopleMode === 'all' ? 'all' : 'any') as 'any' | 'all',
     hiddenOnly,
+    albumId,
   };
 
   const {
@@ -170,7 +173,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
     }
   }, [allPhotos.length, activePhotoIndex]);
 
-  const hasFilters = !!(q || dateFrom || dateTo || personIds.length || hiddenOnly);
+  const hasFilters = !!(q || dateFrom || dateTo || personIds.length || hiddenOnly || albumId);
 
   return (
     <>
@@ -204,6 +207,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
                 />
               )}
             </div>
+            <AlbumFilter albumId={albumId} onChange={setAlbumId} />
             {isAdmin && (
               <div className="flex flex-col gap-md">
                 <h3 className="text-label-md text-on-surface-variant uppercase tracking-wider">

@@ -13,6 +13,7 @@ export interface SearchParams {
   people_mode?: 'any' | 'all';
   include_docs?: boolean;
   hidden?: 'exclude' | 'only';  // 'only' = admin Hidden view
+  album_id?: string;
 }
 
 export interface SearchResult {
@@ -57,4 +58,36 @@ export interface PhotoInfo {
   sharpness: string | null;
   face_clarity_score: number | null;
   hidden: boolean;
+  /** Albums this photo is in. Only on /photo/{id}/info. */
+  albums?: AlbumRef[];
+}
+
+export interface AlbumRef {
+  id: string;
+  title: string;
+}
+
+/** own = made by a family member; google = made by Google Photos
+ *  ("Spotlight on…"); people = one person over many years. */
+export type AlbumKind = 'own' | 'google' | 'people';
+
+export interface Album extends AlbumRef {
+  photo_count: number;
+  /** taken_at of the album's first and last photo. */
+  start: string | null;
+  end: string | null;
+  /** When Google says the album was made. */
+  album_date: string | null;
+  access: string | null;
+  source: string;
+  kind: AlbumKind;
+}
+
+export interface AlbumSummary extends Album {
+  cover_ids: string[];
+}
+
+export interface AlbumDetail extends Album {
+  days: { date: string; count: number }[];
+  people: (Person & { count: number })[];
 }
