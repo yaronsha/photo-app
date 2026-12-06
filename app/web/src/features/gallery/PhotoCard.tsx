@@ -1,4 +1,5 @@
 import type { SearchResult } from '../../api/types';
+import { ThumbImg } from './ThumbImg';
 
 interface PhotoCardProps {
   photo: SearchResult;
@@ -31,12 +32,10 @@ export function PhotoCard({ photo, index, onClick }: PhotoCardProps) {
         }
       }}
     >
-      <img
+      <ThumbImg
         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         src={photo.thumb_url}
         alt={photo.caption ?? ''}
-        loading="lazy"
-        decoding="async"
       />
       {badge && (
         <span

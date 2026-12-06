@@ -1,6 +1,7 @@
 import io
 import logging
 import re
+import threading
 import os
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -211,7 +212,8 @@ def thumb(photo_id: str, claims: dict = Depends(require_auth)):
         # Admin viewing a hidden photo. Never write its thumb to storage:
         # the Worker serves thumbs/ straight from R2 to any allowed user.
         try:
-            thumb_bytes = _make_thumb(storage.read_bytes(db_photo.storage_path))
+            with _THUMB_GEN:
+                thumb_bytes = _make_thumb(storage.read_bytes(db_photo.storage_path))
         except KeyNotFound:
             raise HTTPException(status_code=404, detail="Photo bytes not found")
         except Exception as exc:
@@ -224,9 +226,16 @@ def thumb(photo_id: str, claims: dict = Depends(require_auth)):
 
     try:
         if not storage.exists(thumb_key):
-            src_bytes = storage.read_bytes(db_photo.storage_path)
-            thumb_bytes = _make_thumb(src_bytes)
-            storage.write_bytes(thumb_key, thumb_bytes, "image/jpeg")
+            # A page of photos without stored thumbs (e.g. an album page)
+            # sends dozens of these at once. Decode only a few originals at
+            # a time so the small container doesn't run out of memory and
+            # fail the whole batch; the rest wait their turn.
+            with _THUMB_GEN:
+                # Another request may have made it while this one waited.
+                if not storage.exists(thumb_key):
+                    src_bytes = storage.read_bytes(db_photo.storage_path)
+                    thumb_bytes = _make_thumb(src_bytes)
+                    storage.write_bytes(thumb_key, thumb_bytes, "image/jpeg")
         url = storage.presign_get(thumb_key, expires=3600)
         return RedirectResponse(url, status_code=302)
     except KeyNotFound:
@@ -425,8 +434,16 @@ except ImportError:
     pass
 
 
+# On-demand thumbnail generation decodes full-size originals (HEIC ones
+# cost hundreds of MB each). Cap how many run at once.
+_THUMB_GEN = threading.BoundedSemaphore(int(os.environ.get("THUMB_GEN_CONCURRENCY", "2")))
+
+
 def _make_thumb(src_bytes: bytes) -> bytes:
     img = Image.open(io.BytesIO(src_bytes))
+    # JPEG: decode straight at a reduced scale (>= 400px), far less memory
+    # and CPU than decoding all 12+ MP. A no-op for other formats.
+    img.draft(None, (400, 400))
     img = ImageOps.exif_transpose(img)
     img.thumbnail((400, 400))
     img = img.convert("RGB")

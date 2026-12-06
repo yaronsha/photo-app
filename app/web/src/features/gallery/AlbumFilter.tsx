@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAlbums } from '../../api/queries';
 import type { AlbumSummary } from '../../api/types';
 import { formatAlbumMonth } from '../albums/formatAlbumDates';
+import { ThumbImg } from './ThumbImg';
 
 interface AlbumFilterProps {
   albumId: string;
@@ -130,10 +131,9 @@ function AlbumPicker({
           a.id === selectedId ? 'bg-primary-fixed text-primary' : 'text-on-surface'
         }`}
       >
-        <img
+        <ThumbImg
           src={`/thumb/${a.cover_ids[0]}`}
           alt=""
-          loading="lazy"
           className="h-8 w-8 flex-shrink-0 rounded object-cover bg-surface-container-high"
         />
         <span dir="auto" className="min-w-0 flex-1 truncate text-body-md">{a.title}</span>
