@@ -106,6 +106,9 @@ def test_album_kind():
     assert album_kind("Peru", "2019-05-01", "2019-05-30") == "own"
     assert album_kind("זוכרים את סבא 2022", "1962-01-01", "2009-01-01") == "own"
     assert album_kind("אליעזר", "1990-01-01", "2020-01-01") == "people"
+    # Family-made titles that only look like Google's.
+    assert album_kind("Noa & Avi wedding", None, None) == "own"
+    assert album_kind("Memories of Grandpa 2010", None, None) == "own"
 
 
 def test_get_album(client):
@@ -148,7 +151,8 @@ def test_album_photos_by_day_and_paging(client):
     assert [r["id"] for r in page["results"]] == ["p2", "p3"]
     assert page["has_more"] is True
 
-    assert client.get(f"/api/albums/{PERU}/photos", params={"day": "May 8"}).status_code == 400
+    for bad in ("May 8", "20190508", "2019-W19-3"):
+        assert client.get(f"/api/albums/{PERU}/photos", params={"day": bad}).status_code == 400
 
 
 def test_photo_info_lists_albums(client):
@@ -158,13 +162,17 @@ def test_photo_info_lists_albums(client):
         {"id": SPOT, "title": "Spotlight on Noa"},
     ]
     assert client.get("/photo/other/info").json()["albums"] == []
+    # p4 is hidden (auth off = admin can open it). "Secret" holds only hidden
+    # photos, so it has no album page and gets no chip.
+    assert client.get("/photo/p4/info").json()["albums"] == [{"id": PERU, "title": "Peru"}]
 
 
 def test_search_browse_album_filter(client):
     resp = client.get("/search", params={"album_id": PERU})
     assert resp.status_code == 200
-    # Browse order (newest first); undated and hidden photos are left out as usual.
-    assert [r["id"] for r in resp.json()["results"]] == ["p3", "p2", "p1"]
+    # Browse order (newest first). Hidden photos are left out; the album's
+    # undated photo stays (last), so this matches the album page.
+    assert [r["id"] for r in resp.json()["results"]] == ["p3", "p2", "p1", "p7"]
 
     both = client.get("/search", params={"album_id": PERU, "person_id": "eti"}).json()
     assert [r["id"] for r in both["results"]] == ["p1"]
@@ -193,6 +201,33 @@ def test_search_vector_album_filter_ranks_inside_album(tmp_env):
     assert sorted(kwargs["photo_ids"]) == ["p1", "p2", "p3", "p4", "p7"]
     # Never ask for more candidates than the album has.
     assert vdb.query.call_args.args[1] <= 5
+
+
+def test_search_vector_big_album_pages_past_200(tmp_env):
+    init_schema()
+    big = [f"b{i:03d}" for i in range(300)]
+    with get_session() as s:
+        s.add(Album(id="gp_big", folder_name="Big", title="Big", source="google_takeout"))
+        for pid in big:
+            s.add(Photo(id=pid, storage_path=f"photos/{pid}.jpg", original_filename=pid,
+                        taken_at="2020-01-01T00:00:00", content_type="photo"))
+        s.flush()
+        for pid in big:
+            s.add(PhotoAlbum(album_id="gp_big", photo_id=pid))
+    import app.search.query as query_mod
+
+    provider = MagicMock()
+    provider.embed.return_value = [0.1] * 8
+    vdb = MagicMock(spec=VectorBackend)
+    vdb.count.return_value = 50_000
+    vdb.query.side_effect = lambda q, n, **kw: [(pid, 0.1 + i / 1000) for i, pid in enumerate(big[:n])]
+
+    with patch.object(query_mod, "get_embed_provider", return_value=provider):
+        results, has_more = query_mod.search(
+            "beach", album_id="gp_big", limit=50, offset=200, vector_db=vdb
+        )
+    assert [r.id for r in results] == big[200:250]
+    assert has_more is True
 
 
 def test_search_vector_unknown_album_returns_nothing(tmp_env):

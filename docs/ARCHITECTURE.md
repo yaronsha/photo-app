@@ -165,9 +165,9 @@ Hidden photos (`hidden_at IS NOT NULL`, set by admins from the web UI) are alway
 
 Detail in `app/search/query.py`. People filter supports `any` (default) and `all` modes.
 
-Album filter (`album_id`): browse adds `photo_id IN photo_albums`. With a query, the album's photo ids are passed to the vector backend as a candidate list (`query(..., photo_ids=...)`: Chroma `ids=`, pgvector `WHERE photo_id IN`), so ranking happens inside the album instead of hoping the global top-N overfetch hits it.
+Album filter (`album_id`): browse adds `photo_id IN photo_albums`. With a query, the album's photo ids are passed to the vector backend as a candidate list (`query(..., photo_ids=...)`: Chroma `ids=`, pgvector `WHERE photo_id IN`), so ranking happens inside the album instead of hoping the global top-N overfetch hits it. pgvector ranks those rows exactly (a `MATERIALIZED` CTE), because the HNSW index scan only yields the global top `ef_search` rows before the `IN` filter. Album-scoped results have no 200-candidate cap and keep the album's undated photos and documents, so they match the album page. This is the one allowed exception to "filtering = SQLite" (see CLAUDE.md).
 
-Album pages read through `app/search/albums.py` (list, one album with days and people, photos in taken order, a photo's albums). Albums count only non-hidden photos. Each album gets a `kind` for grouping in the UI: `google` (Google's own titles: "Spotlight on…", "Trip to…", "A & B"), `people` (no year in the title and photos spanning more than 3 years, e.g. one person's album), else `own`.
+Album pages read through `app/search/albums.py` (list, one album with days and people, photos in taken order, a photo's albums). Albums count only non-hidden photos. Each album gets a `kind` for grouping in the UI: `google` (Google's own titles: "Spotlight on…", "Trip to…", "Weekend in…", or exactly two single names "A & B"), `people` (no year in the title and photos spanning more than 3 years, e.g. one person's album), else `own`.
 
 ## Frontend
 

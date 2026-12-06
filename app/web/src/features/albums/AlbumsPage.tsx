@@ -12,7 +12,6 @@ export function AlbumsPage() {
   const own = albums?.filter(a => a.kind === 'own') ?? [];
   const people = albums?.filter(a => a.kind === 'people') ?? [];
   const google = albums?.filter(a => a.kind === 'google') ?? [];
-  const totalPhotos = albums?.reduce((sum, a) => sum + a.photo_count, 0) ?? 0;
 
   return (
     <>
@@ -20,8 +19,7 @@ export function AlbumsPage() {
         <h1 className="text-headline-sm font-bold text-primary">Albums</h1>
         {albums && albums.length > 0 && (
           <p className="text-label-md text-on-surface-variant">
-            {albums.length} albums from Google Photos
-            <span className="hidden sm:inline"> · {photoCount(totalPhotos)}</span>
+            {albums.length} album{albums.length === 1 ? '' : 's'} from Google Photos
           </p>
         )}
       </header>

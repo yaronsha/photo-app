@@ -13,8 +13,10 @@ interface AlbumFilterProps {
  *  that album's photos. */
 export function AlbumFilter({ albumId, onChange }: AlbumFilterProps) {
   const [open, setOpen] = useState(false);
-  const { data: albums } = useAlbums();
+  const { data: albums, isError } = useAlbums();
   const selected = albums?.find(a => a.id === albumId);
+  // An old link, or an album whose photos were all hidden since.
+  const chipTitle = selected?.title ?? (isError ? 'unavailable' : albums ? 'not found' : '…');
   const pickerId = useId();
 
   return (
@@ -31,7 +33,7 @@ export function AlbumFilter({ albumId, onChange }: AlbumFilterProps) {
           >
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">photo_album</span>
             <span className="truncate text-body-md font-medium">
-              Album: <span dir="auto">{selected?.title ?? '…'}</span>
+              Album: <span dir="auto">{chipTitle}</span>
             </span>
           </button>
           <button
@@ -63,6 +65,7 @@ export function AlbumFilter({ albumId, onChange }: AlbumFilterProps) {
         <AlbumPicker
           id={pickerId}
           albums={albums}
+          isError={isError}
           selectedId={albumId}
           onPick={id => {
             setOpen(false);
@@ -78,12 +81,14 @@ export function AlbumFilter({ albumId, onChange }: AlbumFilterProps) {
 function AlbumPicker({
   id,
   albums,
+  isError,
   selectedId,
   onPick,
   onClose,
 }: {
   id: string;
   albums: AlbumSummary[] | undefined;
+  isError: boolean;
   selectedId: string;
   onPick: (id: string) => void;
   onClose: () => void;
@@ -179,7 +184,9 @@ function AlbumPicker({
         className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-md py-sm text-body-md outline-none focus:border-primary focus:ring-1 focus:ring-primary"
       />
       <div className="flex flex-col gap-xs overflow-y-auto">
-        {!albums ? (
+        {isError ? (
+          <p className="px-sm py-xs text-body-md text-on-surface-variant">Couldn't load albums. Try again in a moment.</p>
+        ) : !albums ? (
           <p className="px-sm py-xs text-body-md text-on-surface-variant">Loading albums…</p>
         ) : matches ? (
           matches.length ? (

@@ -1,5 +1,6 @@
 import io
 import logging
+import re
 import os
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -156,6 +157,9 @@ def _result_json(r) -> dict:
     }
 
 
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
 # Album endpoints live under /api/ because /albums is a frontend route
 # (the Worker sends /api/* to the container, everything else to the SPA).
 @app.get("/api/albums")
@@ -181,6 +185,8 @@ def album_photos_endpoint(
     offset: int = Query(0, ge=0),
     _claims: dict = Depends(require_auth),
 ):
+    if day and not _DAY.fullmatch(day):
+        raise HTTPException(status_code=400, detail="invalid day: expected YYYY-MM-DD")
     day = _validate_iso_date(day, "day")
     with get_session() as session:
         results, has_more = album_queries.album_photos(

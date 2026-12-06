@@ -137,6 +137,13 @@ test('Album filter picker: own albums newest first, more under More, type to fin
   expect(searches.at(-1)?.searchParams.get('q')).toBe('llamas');
 });
 
+test('an unknown album id in the URL says so on the chip', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/search**', r => r.fulfill({ json: { results: [], has_more: false } }));
+  await page.goto('/?album=gp_gone');
+  await expect(page.getByText('Album: not found')).toBeVisible();
+});
+
 test('photo details show In albums chips that open the album', async ({ page }) => {
   await mockApi(page);
   await page.route('**/search**', r => r.fulfill({ json: { results: [PERU_PHOTOS[0]], has_more: false } }));

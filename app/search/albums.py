@@ -11,7 +11,7 @@ import re
 from typing import Literal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from ..db import Album, Person, Photo, PhotoAlbum, PhotoPerson
 from ..models import SearchResult
@@ -20,11 +20,11 @@ from .query import _attach_people, _photo_to_result
 AlbumKind = Literal["own", "google", "people"]
 
 # Titles Google Photos gives the albums it makes by itself ("Spotlight on
-# Noa", "Trip to Vietnam", "eti & Avi"). Anything else is an album a family
-# member made.
+# Noa", "Trip to Vietnam", "eti & Avi": exactly two single names). Kept
+# narrow on purpose: "Memories of Grandpa" or "Noa & Avi wedding" are
+# family-made. Anything else is an album a family member made.
 _GOOGLE_TITLE = re.compile(
-    r"^(spotlight on|trip to|weekend in|day in|highlights|best of|memories|untitled)\b"
-    r"|\s&\s",
+    r"^(spotlight on|trip to|weekend in)\b|^\S+ & \S+$",
     re.IGNORECASE,
 )
 _YEAR = re.compile(r"\b(18|19|20)\d{2}\b")
@@ -194,11 +194,20 @@ def album_photos(
 
 
 def albums_for_photo(session: Session, photo_id: str) -> list[dict]:
-    """The albums one photo is in, by title."""
+    """The albums one photo is in, by title. Only albums that have a
+    visible photo, so a chip never opens an album page that 404s (an admin
+    looking at a hidden photo in an all-hidden album)."""
+    other = aliased(PhotoAlbum)
+    has_visible = (
+        select(other.photo_id)
+        .join(Photo, Photo.id == other.photo_id)
+        .where(other.album_id == Album.id, _visible())
+        .exists()
+    )
     rows = session.execute(
         select(Album.id, Album.title)
         .join(PhotoAlbum, PhotoAlbum.album_id == Album.id)
-        .where(PhotoAlbum.photo_id == photo_id)
+        .where(PhotoAlbum.photo_id == photo_id, has_visible)
         .order_by(Album.title)
     ).all()
     return [{"id": aid, "title": title} for aid, title in rows]

@@ -48,7 +48,10 @@ def search(
 
     `album_id` limits results to that album's photos. With a query, the
     vector search ranks only inside the album (the ids are passed to the
-    vector backend), so a small album isn't starved by the overfetch cap.
+    vector backend as candidates) and pages through the whole album, past
+    the usual 200-result overfetch cap. An album is a set the family chose,
+    so album-scoped results keep its undated photos and documents too,
+    matching the album page.
     """
     lo, hi = _date_bounds(date_from, date_to)
     has_date = lo is not None or hi is not None
@@ -149,11 +152,12 @@ def _browse(
     album_id: str | None = None,
 ) -> tuple[list[SearchResult], bool]:
     hidden_only = hidden == "only"
+    whole_set = hidden_only or bool(album_id)
     stmt = select(Photo).where(_hidden_clause(hidden))
-    if not hidden_only:
+    if not whole_set:
         stmt = stmt.where(Photo.taken_at.is_not(None))
 
-    if not include_docs and not hidden_only:
+    if not include_docs and not whole_set:
         stmt = stmt.where(or_(Photo.content_type == "photo", Photo.content_type.is_(None)))
     if lo is not None:
         stmt = stmt.where(Photo.taken_at >= lo)
@@ -213,10 +217,13 @@ def _vector_search(
     )
     # "all" mode is far more selective than "any"; overfetch may still under-return
     # for very strict multi-person intersections in large collections.
-    overfetch = min((limit + offset) * 4, 200) if has_filter else min(limit + offset, 200)
-    n = min(overfetch, vector_db.count() or 1)
     if album_ids is not None:
-        n = min(n, len(album_ids))
+        # Candidates are already limited to the album, so no 200 cap: deep
+        # pages of a big album stay reachable.
+        n = min((limit + offset) * 4, len(album_ids))
+    else:
+        overfetch = min((limit + offset) * 4, 200) if has_filter else min(limit + offset, 200)
+        n = min(overfetch, vector_db.count() or 1)
 
     year_filter: int | None = None
     if lo is not None and hi is not None:
@@ -237,7 +244,7 @@ def _vector_search(
 
     stmt = select(Photo).where(Photo.id.in_(ids)).where(_hidden_clause(hidden))
 
-    if not include_docs and hidden != "only":
+    if not include_docs and hidden != "only" and not album_id:
         stmt = stmt.where(or_(Photo.content_type == "photo", Photo.content_type.is_(None)))
     if lo is not None:
         stmt = stmt.where(Photo.taken_at >= lo)

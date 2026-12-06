@@ -1,7 +1,8 @@
 """pgvector-backed vector store via SQLAlchemy + Supabase Postgres."""
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import String, any_, bindparam, func, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import sessionmaker
 
@@ -84,7 +85,10 @@ class PgvectorBackend:
                 Embedding.photo_id.label("photo_id"),
                 Embedding.embedding.cosine_distance(qvec).label("dist"),
             )
-            .where(Embedding.photo_id.in_(photo_ids))
+            # One array parameter, not one bind per id (PG caps binds at 65,535).
+            .where(Embedding.photo_id == any_(
+                bindparam("photo_ids", value=list(photo_ids), type_=ARRAY(String))
+            ))
         )
         if year_filter is not None:
             cand = cand.where(Embedding.year == year_filter)

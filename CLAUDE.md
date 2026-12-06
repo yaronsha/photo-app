@@ -75,6 +75,7 @@ Local-first family photo search + games app. Python + FastAPI + SQLite + ChromaD
 - Scores live in SQLite columns, not vector DB.
 - ChromaDB = semantic similarity only. Filtering/sorting = SQLite. Join on `photo_id`.
 - ChromaDB metadata is minimal — only fields needed for pre-filter (`year`).
+- One allowed exception to "filtering = SQLite": the album filter resolves the album's photo ids in SQL and passes them to the vector backend as candidate ids (Chroma `ids=`, pgvector `IN` + exact sort), so ranking happens inside the album. No album data goes into vector metadata.
 
 For full architectural reasoning see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
