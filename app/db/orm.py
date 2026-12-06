@@ -104,3 +104,40 @@ class Embedding(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(1536), nullable=False)
     embed_model: Mapped[str] = mapped_column(String, nullable=False)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Album(Base):
+    """A Google Photos album recovered from a Takeout album folder.
+
+    ``id`` is derived from the Takeout folder name, so the same album found
+    in several exports maps to one row. ``google_metadata`` keeps the raw
+    album ``metadata.json`` (enrichments, shared-album comments, ...) so no
+    Takeout field is lost even if it has no column yet.
+    """
+
+    __tablename__ = "albums"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    folder_name: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[str | None] = mapped_column(String, nullable=True)
+    album_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    access: Mapped[str | None] = mapped_column(String, nullable=True)
+    source: Mapped[str] = mapped_column(String, nullable=False)
+    google_metadata: Mapped[dict | None] = mapped_column(JsonCol, nullable=True)
+    indexed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class PhotoAlbum(Base):
+    __tablename__ = "photo_albums"
+
+    photo_id: Mapped[str] = mapped_column(
+        String, ForeignKey("photos.id", ondelete="CASCADE"), primary_key=True
+    )
+    album_id: Mapped[str] = mapped_column(
+        String, ForeignKey("albums.id", ondelete="CASCADE"), primary_key=True
+    )
+
+    __table_args__ = (
+        Index("idx_photo_albums_album", "album_id"),
+    )
