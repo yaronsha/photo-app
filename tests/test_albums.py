@@ -192,8 +192,8 @@ def test_large_album_links_in_chunks(tmp_env, tmp_path, monkeypatch):
 
 def test_albums_without_photos_in_db_are_not_saved(tmp_env, tmp_path):
     root, year, peru = _takeout(tmp_path)
-    # Only the never-imported photo is in "Spotlight on Noa" besides a.png;
-    # import b.png only, so Spotlight has no photos in the DB.
+    # Spotlight holds a.png and not_imported.png; import only b.png (Peru),
+    # so Spotlight has no photos in the DB.
     _import(tmp_env, peru / "b.png")
 
     from app.indexer.albums import run_albums
@@ -222,3 +222,49 @@ def test_existing_empty_album_rows_are_removed(tmp_env, tmp_path):
     assert result["removed_empty"] == 1
     with get_session() as s:
         assert s.query(A).filter(A.folder_name == "Thailand 2019").count() == 0
+
+
+def test_dry_run_does_not_count_empty_row_this_run_would_fill(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path)
+    from app.db import Album as A
+    from app.indexer.albums import album_id_for, run_albums
+    _import(tmp_env, peru / "b.png")
+    with get_session() as s:  # saved empty earlier, e.g. before export was merged
+        s.add(A(id=album_id_for("Spotlight on Noa"), folder_name="Spotlight on Noa",
+                title="Spotlight on Noa", source="google_takeout"))
+        s.commit()
+    _import(tmp_env, year / "a.png")  # the missing export gets merged
+
+    assert run_albums([root], dry_run=True)["removed_empty"] == 0
+    assert run_albums([root])["removed_empty"] == 0
+    with get_session() as s:
+        assert s.query(A).count() == 2
+
+
+def test_run_over_other_takeout_keeps_earlier_albums(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path / "first")
+    _import(tmp_env, year / "a.png", peru / "b.png")
+    from app.indexer.albums import run_albums
+    run_albums([root])
+
+    other = tmp_path / "second" / "Takeout" / "Google Photos" / "Other"
+    other.mkdir(parents=True)
+    make_png(other / "z.png")
+    _import(tmp_env, other / "z.png")
+    result = run_albums([tmp_path / "second" / "Takeout"])
+
+    assert result["removed_empty"] == 0
+    with get_session() as s:
+        assert s.query(Album).count() == 3
+
+
+def test_empty_rows_from_other_sources_are_kept(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path)
+    _import(tmp_env, peru / "b.png")
+    from app.indexer.albums import run_albums
+    with get_session() as s:
+        s.add(Album(id="app_1", folder_name="made-in-app", title="New album", source="app"))
+        s.commit()
+    assert run_albums([root])["removed_empty"] == 0
+    with get_session() as s:
+        assert s.query(Album).filter(Album.id == "app_1").count() == 1
