@@ -49,7 +49,7 @@ def main():
         if not args.folders:
             parser.error("--step albums requires --folders")
         from .albums import run_albums
-        run_albums(args.folders, dry_run=args.dry_run)
+        run_albums(args.folders, dry_run=args.dry_run, reindex=args.reindex)
 
     elif args.step == "scan":
         from .scan import run_scan

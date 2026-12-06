@@ -97,9 +97,11 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 
 ## Albums Step Specifics
 
-- Reads Takeout album folders (dirs or `.zip`, streamed) → `albums` + `photo_albums`; links only photos already in `photos`, never creates photo rows
+- Reads Takeout album folders (dirs, `.zip` or `.tgz`, streamed; macOS `._*` / `__MACOSX` skipped) → `albums` + `photo_albums`; links only photos already in `photos`, never creates photo rows
 - No `*_indexed_at` on `photos`: the step re-reads the given Takeout each run, and albums upsert, links insert-or-ignore
-- Album id is derived from the folder name, so the same album across exports stays one row
+- Album id is derived from the folder name, so the same album across exports stays one row; differing metadata for one folder name prints a warning
+- Album metadata file found by content (has `title`, no `photoTakenTime`), so localized names work; a run without it keeps stored metadata
+- Links inserted in chunks of 500
 
 ## Thumb Step Specifics
 
@@ -112,7 +114,7 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 ## When Adding a New Step
 
 1. Create `app/indexer/{step}.py` with `run_{step}(reindex: bool = False, ...)`
-2. Add `*_indexed_at` column to the `Photo` ORM model in `app/db/orm.py` (use `app/db/schema.py` `PHOTOS_ATTRIBUTE_COLUMNS` for non-essential cols, ALTER pattern handles older field DBs)
+2. For a per-photo step, add a `*_indexed_at` column to the `Photo` ORM model in `app/db/orm.py` (use `app/db/schema.py` `PHOTOS_ATTRIBUTE_COLUMNS` for non-essential cols, ALTER pattern handles older field DBs). Steps that re-read an external source each run (like `albums`) skip this and keep `reindex` as a no-op
 3. Wire into `cli.py` (`elif args.step == "...":`)
 4. Update `--step all` if it belongs in default pipeline
 5. Document in [docs/INDEXING.md](../../docs/INDEXING.md)

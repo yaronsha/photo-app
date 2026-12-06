@@ -116,3 +116,75 @@ def test_album_folder_rules():
     assert _album_folder(("Takeout", "Google Photos", "Photos from 2019", "x.jpg")) is None
     assert _album_folder(("Takeout", "Google Photos", "x.jpg")) is None
     assert _album_folder(("x.jpg",)) is None
+
+
+def test_rerun_without_metadata_keeps_album_fields(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path)
+    _import(tmp_env, year / "a.png", peru / "b.png")
+    from app.indexer.albums import run_albums
+    run_albums([root])
+
+    (peru / "metadata.json").unlink()  # e.g. metadata sits in another zip
+    run_albums([root])
+
+    with get_session() as s:
+        row = s.execute(select(Album).where(Album.folder_name == "Peru")).scalar_one()
+    assert row.title == "Peru 2019"
+    assert row.album_date.startswith("2019-05-20")
+    assert row.google_metadata is not None
+
+
+def test_localized_metadata_junk_and_tar(tmp_env, tmp_path):
+    import tarfile
+
+    gp = tmp_path / "Takeout" / "Google Fotos"
+    album = gp / "Urlaub"
+    album.mkdir(parents=True)
+    make_png(album / "x.png")
+    (album / "._x.png").write_bytes(b"appledouble")
+    (album / "Metadaten.json").write_text(json.dumps({"title": "Urlaub 2020"}))
+    (album / "x.png.json").write_text(json.dumps({"title": "x.png", "photoTakenTime": {}}))
+    make_png(gp / "root.png")  # directly under the localized root: no album
+    _import(tmp_env, album / "x.png")
+
+    tar_path = tmp_path / "takeout-001.tgz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        tf.add(tmp_path / "Takeout", arcname="Takeout")
+
+    from app.indexer.albums import run_albums
+    result = run_albums([tar_path])
+
+    assert result["albums"] == 1
+    assert result["album_photos"] == 1
+    assert result["matched"] == 1
+    with get_session() as s:
+        assert s.execute(select(Album.title)).scalar_one() == "Urlaub 2020"
+
+
+def test_unsupported_file_and_bad_metadata(tmp_env, tmp_path):
+    import pytest
+
+    from app.indexer.albums import run_albums
+    bad = tmp_path / "takeout.rar"
+    bad.write_bytes(b"x")
+    with pytest.raises(ValueError):
+        run_albums([bad])
+
+    album = tmp_path / "Takeout" / "Google Photos" / "Odd"
+    album.mkdir(parents=True)
+    make_png(album / "o.png")
+    (album / "metadata.json").write_text("[]")
+    result = run_albums([tmp_path / "Takeout"])
+    assert result["albums"] == 1
+
+
+def test_large_album_links_in_chunks(tmp_env, tmp_path, monkeypatch):
+    import app.indexer.albums as albums_mod
+    monkeypatch.setattr(albums_mod, "LINK_CHUNK", 2)
+    root, year, peru = _takeout(tmp_path)
+    for i in range(3):
+        make_png(peru / f"extra{i}.png")
+    _import(tmp_env, year / "a.png", peru / "b.png", *[peru / f"extra{i}.png" for i in range(3)])
+    albums_mod.run_albums([root])
+    with get_session() as s:
+        assert s.query(PhotoAlbum).count() == 6

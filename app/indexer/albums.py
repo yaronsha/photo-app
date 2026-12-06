@@ -14,12 +14,19 @@ It never copies photos or creates `photos` rows. Album photos not in the DB
 are counted and reported (usually: that export was never merged).
 
 A media file is in an album when its parent folder is not a year folder
-("Photos from YYYY") and not the Takeout / Google Photos root.
+("Photos from YYYY") and not the Takeout / Google Photos root (the folder
+right under "Takeout", whatever its localized name). The album metadata file
+is found by content (a JSON object with "title" and no "photoTakenTime"), so
+localized names like "Metadaten.json" work too. Year folders are only
+recognized in English; a year-like folder without album metadata gets a
+warning instead of being silently treated as an album.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import re
+import tarfile
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -33,9 +40,14 @@ from ..db.upsert import _insert
 from .merge import ACCEPTED_EXTS, _year_from_folder
 
 SOURCE = "google_takeout"
-METADATA_NAME = "metadata.json"
+LINK_CHUNK = 500
+# Album metadata files are tiny; cap reads so a hostile archive can't blow up memory.
+MAX_JSON_BYTES = 1_000_000
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".3gp", ".mkv", ".webm", ".mts"}
 ROOT_FOLDER_NAMES = {"takeout", "google photos"}
+TAR_SUFFIXES = (".tgz", ".tar.gz", ".tar")
+# "Fotos von 2019", "Photos de 2019": a likely localized year folder.
+_YEAR_LIKE = re.compile(r"^\D{1,40}\s(18|19|20)\d{2}$")
 
 
 @dataclass
@@ -46,6 +58,7 @@ class _AlbumScan:
     photo_files: int = 0
     videos: int = 0
     sources: set[str] = field(default_factory=set)
+    metadata_source: str | None = None
 
 
 def album_id_for(folder_name: str) -> str:
@@ -67,12 +80,39 @@ def _album_folder(parts: tuple[str, ...]) -> str | None:
     parent = parts[-2]
     if parent.lower() in ROOT_FOLDER_NAMES or _year_from_folder(parent) is not None:
         return None
+    # Takeout/<product root, any language>/file → not an album.
+    if len(parts) == 3 and parts[0].lower() == "takeout":
+        return None
     return parent
 
 
+def _is_junk(parts: tuple[str, ...]) -> bool:
+    """macOS AppleDouble / zip artifacts (`._IMG.jpg`, `__MACOSX/`)."""
+    return parts[-1].startswith("._") or "__MACOSX" in parts
+
+
+def _album_metadata(data) -> dict | None:
+    """Album metadata.json (any localized name) vs a per-photo sidecar."""
+    if isinstance(data, dict) and "title" in data and "photoTakenTime" not in data:
+        return data
+    return None
+
+
 def _iter_entries(source: Path) -> Iterator[tuple[tuple[str, ...], Callable[[], IO[bytes]]]]:
-    """Yield (relative path parts, opener) for every file in a folder or zip."""
-    if source.is_file() and source.suffix.lower() == ".zip":
+    """Yield (relative path parts, opener) for every file in a folder, zip or tar.
+
+    Openers must be used before the next item is requested (tar is streamed).
+    """
+    name = source.name.lower()
+    if source.is_file() and name.endswith(TAR_SUFFIXES):
+        with tarfile.open(source, "r|*") as tf:
+            for member in tf:
+                if not member.isfile():
+                    continue
+                parts = PurePosixPath(member.name).parts
+                yield parts, (lambda member=member: tf.extractfile(member))
+        return
+    if source.is_file() and name.endswith(".zip"):
         with zipfile.ZipFile(source) as zf:
             for info in zf.infolist():
                 if info.is_dir():
@@ -80,6 +120,10 @@ def _iter_entries(source: Path) -> Iterator[tuple[tuple[str, ...], Callable[[], 
                 parts = PurePosixPath(info.filename).parts
                 yield parts, (lambda info=info: zf.open(info))
         return
+    if source.is_file():
+        raise ValueError(
+            f"unsupported Takeout file {source} (use a folder, .zip, .tgz or .tar)"
+        )
     for path in sorted(p for p in source.rglob("*") if p.is_file()):
         parts = path.relative_to(source).parts
         yield parts, (lambda path=path: open(path, "rb"))
@@ -102,18 +146,41 @@ def scan_takeout(sources: list[Path]) -> dict[str, _AlbumScan]:
         print(f"→ {source}")
         found = 0
         for parts, opener in _iter_entries(source):
+            if _is_junk(parts):
+                continue
             folder = _album_folder(parts)
             if folder is None:
                 continue
             name = parts[-1]
             suffix = PurePosixPath(name).suffix.lower()
             scan = albums.setdefault(folder, _AlbumScan(folder_name=folder))
-            if name == METADATA_NAME:
+            if suffix == ".json":
+                # Per-photo sidecars are "IMG.jpg(.supplemental-metadata).json";
+                # the album file has no extra dot ("metadata.json"). Truncated
+                # sidecars ("IMG_12.json") also match, so decide by content.
+                if "." in PurePosixPath(name).stem:
+                    continue
                 try:
                     with opener() as fh:
-                        scan.metadata = json.loads(fh.read().decode("utf-8"))
+                        raw = fh.read(MAX_JSON_BYTES + 1)
+                    if len(raw) > MAX_JSON_BYTES:
+                        print(f"  skip oversized JSON {name!r} in {folder!r}")
+                        continue
+                    meta = _album_metadata(json.loads(raw.decode("utf-8")))
                 except Exception as exc:
-                    print(f"  bad {METADATA_NAME} in {folder!r}: {exc}")
+                    print(f"  bad JSON {name!r} in {folder!r}: {exc}")
+                    continue
+                if meta is None:
+                    continue
+                if scan.metadata is not None and scan.metadata != meta:
+                    print(
+                        f"  warning: album folder {folder!r} has different metadata in "
+                        f"{scan.metadata_source} and {source.name}; keeping the first. "
+                        "Two different albums may share this folder name."
+                    )
+                    continue
+                scan.metadata = meta
+                scan.metadata_source = source.name
             elif suffix in ACCEPTED_EXTS:
                 with opener() as fh:
                     scan.photo_ids.add(_sha256_id_stream(fh))
@@ -123,13 +190,20 @@ def scan_takeout(sources: list[Path]) -> dict[str, _AlbumScan]:
             elif suffix in VIDEO_EXTS:
                 scan.videos += 1
         print(f"  {found} album photo files")
+    for folder, scan in albums.items():
+        if scan.metadata is None and _YEAR_LIKE.match(folder):
+            print(
+                f"  warning: {folder!r} has no album metadata and looks like a "
+                "(localized?) year folder; it is treated as an album"
+            )
     # A folder that only held sidecars (no photos, no metadata) isn't an album.
     return {
         k: v for k, v in albums.items() if v.photo_files or v.videos or v.metadata
     }
 
 
-def run_albums(folders: list[Path], dry_run: bool = False) -> dict:
+def run_albums(folders: list[Path], dry_run: bool = False, reindex: bool = False) -> dict:
+    """`reindex` is accepted for CLI symmetry; every run re-reads the Takeout."""
     # A dry run must not change the DB, not even by creating the new tables.
     if not dry_run:
         init_schema()
@@ -153,7 +227,8 @@ def run_albums(folders: list[Path], dry_run: bool = False) -> dict:
         meta = scan.metadata or {}
         matched = scan.photo_ids & known
         title = meta.get("title") or folder
-        album_date = _ts_to_iso((meta.get("date") or {}).get("timestamp"))
+        date = meta.get("date")
+        album_date = _ts_to_iso(date.get("timestamp")) if isinstance(date, dict) else None
         print(
             f"  {title!r}: {len(scan.photo_ids)} photos, {len(matched)} in DB, "
             f"{scan.videos} videos, date={album_date or '-'}"
@@ -178,14 +253,20 @@ def run_albums(folders: list[Path], dry_run: bool = False) -> dict:
                 indexed_at=now,
             )
             stmt = insert(Album).values(**values)
+            # Without metadata this run (it may sit in a zip not passed now),
+            # keep what an earlier run stored; only refresh indexed_at.
+            update_cols = (
+                [k for k in values if k != "id"] if scan.metadata else ["indexed_at"]
+            )
             stmt = stmt.on_conflict_do_update(
                 index_elements=[Album.id],
-                set_={k: getattr(stmt.excluded, k) for k in values if k != "id"},
+                set_={k: getattr(stmt.excluded, k) for k in update_cols},
             )
             session.execute(stmt)
-            if matched:
+            ids = sorted(matched)
+            for i in range(0, len(ids), LINK_CHUNK):
                 link = insert(PhotoAlbum).values(
-                    [{"photo_id": pid, "album_id": aid} for pid in sorted(matched)]
+                    [{"photo_id": pid, "album_id": aid} for pid in ids[i : i + LINK_CHUNK]]
                 )
                 session.execute(link.on_conflict_do_nothing())
 

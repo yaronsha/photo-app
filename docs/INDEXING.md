@@ -45,7 +45,7 @@ uv run photos-index --step merge \
 
 ### 0b. albums — `app/indexer/albums.py`
 
-Recover Google Photos album membership, which `merge` drops when it flattens Takeout into year folders. Re-reads the original Takeout exports: unzipped folders or the Takeout `.zip` files (streamed, never extracted).
+Recover Google Photos album membership, which `merge` drops when it flattens Takeout into year folders. Re-reads the original Takeout exports: unzipped folders or the Takeout `.zip` / `.tgz` files (streamed, never extracted). Other file types are an error.
 
 ```bash
 uv run photos-index --step albums --dry-run --folders ~/Downloads/takeout-*.zip
@@ -54,10 +54,12 @@ uv run photos-index --step albums --folders ~/Downloads/takeout-*.zip
 
 - Album folder = the parent folder of a photo, unless it is a year folder (`Photos from YYYY`) or the `Takeout` / `Google Photos` root
 - One `albums` row per folder name, id `gp_` + `sha256(folder_name)[:16]`, so the same album split across zips or exports is one row
+- The album metadata file is found by content (a JSON object with `title` and no `photoTakenTime`), so localized names like `Metadaten.json` work. Year folders are only recognized in English; a year-like folder without metadata gets a warning
+- macOS artifacts (`._*`, `__MACOSX/`) are skipped
 - Album fields from the folder's `metadata.json`: `title` (falls back to folder name), `album_date`, `access`, `description`; the raw file is kept in `google_metadata` (enrichments, shared-album comments)
 - Photos are matched to the DB by `sha256(file_bytes)[:16]`, the same id as merge/scan. Only photos already in `photos` are linked; others are counted as "not in DB" (usually an export that was never merged). It never creates `photos` rows or copies files
 - Videos are counted but not linked (the DB holds images only)
-- Idempotent: albums upsert, links insert-or-ignore. Duplicate-titled albums ("Name(1)") and Google auto albums ("Spotlight on …") are kept as they are
+- Idempotent: albums upsert, links insert-or-ignore (chunks of 500). A run that doesn't see an album's metadata file keeps the stored title/date/metadata. Two sources giving one folder name different metadata print a warning. Duplicate-titled albums ("Name(1)") and Google auto albums ("Spotlight on …") are kept as they are
 - One short transaction per album
 - Not part of `--step all` (needs `--folders`)
 

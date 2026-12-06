@@ -24,6 +24,19 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # init_schema() runs create_all at app startup, so if new code started
+    # before this migration ran, the tables may already exist.
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("albums"):
+        _create_albums()
+    if not inspector.has_table("photo_albums"):
+        _create_photo_albums()
+    indexes = {ix["name"] for ix in sa.inspect(op.get_bind()).get_indexes("photo_albums")}
+    if "idx_photo_albums_album" not in indexes:
+        op.create_index("idx_photo_albums_album", "photo_albums", ["album_id"])
+
+
+def _create_albums() -> None:
     op.create_table(
         "albums",
         sa.Column("id", sa.String, primary_key=True),
@@ -36,6 +49,9 @@ def upgrade() -> None:
         sa.Column("google_metadata", postgresql.JSONB, nullable=True),
         sa.Column("indexed_at", sa.String, nullable=True),
     )
+
+
+def _create_photo_albums() -> None:
     op.create_table(
         "photo_albums",
         sa.Column(
@@ -51,7 +67,6 @@ def upgrade() -> None:
             primary_key=True,
         ),
     )
-    op.create_index("idx_photo_albums_album", "photo_albums", ["album_id"])
 
 
 def downgrade() -> None:
