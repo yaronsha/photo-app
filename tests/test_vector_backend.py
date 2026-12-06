@@ -70,6 +70,17 @@ class TestChromaBackend:
         assert "p2020" in ids
         assert "p2021" not in ids
 
+    def test_photo_ids_restrict_candidates(self, backend):
+        backend.upsert("p_a", VEC_A, "model-x", 2020)
+        backend.upsert("p_b", VEC_B, "model-x", 2020)
+        results = backend.query(VEC_QUERY, n=1, photo_ids=["p_b"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert backend.query(VEC_QUERY, n=1, photo_ids=[]) == []
+        # Ids with no embedding yet are skipped, not an error.
+        results = backend.query(VEC_QUERY, n=5, photo_ids=["p_b", "not_embedded"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert backend.query(VEC_QUERY, n=5, photo_ids=["not_embedded"]) == []
+
     def test_distinct_embed_models(self, backend):
         backend.upsert("p1", VEC_A, "model-x", 2020)
         models = backend.distinct_embed_models()
@@ -119,6 +130,64 @@ class TestPgvectorBackend:
         ids = [r[0] for r in results]
         assert "p2020" in ids
         assert "p2021" not in ids
+
+    def test_photo_ids_restrict_candidates(self, pg_backend, pg_session_factory):
+        _seed_pg_photo(pg_session_factory, "p_a")
+        _seed_pg_photo(pg_session_factory, "p_b")
+        pg_backend.upsert("p_a", VEC_A, "model-x", 2020)
+        pg_backend.upsert("p_b", VEC_B, "model-x", 2020)
+        results = pg_backend.query(VEC_QUERY, n=1, photo_ids=["p_b"])
+        assert [r[0] for r in results] == ["p_b"]
+        assert pg_backend.query(VEC_QUERY, n=1, photo_ids=[]) == []
+        results = pg_backend.query(VEC_QUERY, n=5, photo_ids=["p_b", "not_embedded"])
+        assert [r[0] for r in results] == ["p_b"]
+
+    def test_photo_ids_exact_even_when_hnsw_index_is_used(self, pg_engine, pg_session_factory):
+        """Album search must rank inside the album, not filter the HNSW
+        index's global top ef_search rows (which can miss the album)."""
+        from sqlalchemy import event, text
+
+        from app.vectordb.pgvector_backend import PgvectorBackend
+
+        with pg_engine.connect() as conn:
+            conn.execute(text(
+                "CREATE INDEX embeddings_hnsw ON embeddings "
+                "USING hnsw (embedding vector_cosine_ops)"
+            ))
+            conn.commit()
+
+        backend = PgvectorBackend(pg_session_factory)
+        near = [f"near{i:03d}" for i in range(60)]
+        far = [f"far{i:03d}" for i in range(12)]
+        for i, pid in enumerate(near):
+            _seed_pg_photo(pg_session_factory, pid)
+            backend.upsert(pid, [1.0, 0.001 * i] + [0.0] * 1534, "model-x", 2020)
+        for i, pid in enumerate(far):
+            _seed_pg_photo(pg_session_factory, pid)
+            backend.upsert(pid, [0.01 * (12 - i), 1.0] + [0.0] * 1534, "model-x", 2020)
+        with pg_engine.connect() as conn:
+            conn.execute(text("ANALYZE embeddings"))
+            conn.commit()
+
+        # Make the planner take the HNSW index whenever it can, with the
+        # smallest candidate window, as a large prod table would.
+        def force_hnsw(dbapi_conn, _record):
+            cur = dbapi_conn.cursor()
+            cur.execute("SET enable_seqscan = off")
+            cur.execute("SET hnsw.ef_search = 1")
+            cur.close()
+
+        pg_engine.dispose()
+        event.listen(pg_engine, "connect", force_hnsw)
+        try:
+            # Sanity: the plain global query does use the index here.
+            assert len(backend.query(VEC_QUERY, n=10)) <= 1
+            results = backend.query(VEC_QUERY, n=10, photo_ids=far)
+        finally:
+            event.remove(pg_engine, "connect", force_hnsw)
+            pg_engine.dispose()
+
+        assert [r[0] for r in results] == far[:10]
 
     def test_distinct_embed_models(self, pg_backend, pg_session_factory):
         _seed_pg_photo(pg_session_factory, "p1")

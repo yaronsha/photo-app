@@ -1,6 +1,7 @@
 import type { SearchResult } from '../../api/types';
 import type { PhotoInfo } from '../../api/types';
 import { PhotoLabels } from './PhotoLabels';
+import { PhotoAlbums } from './PhotoAlbums';
 import { formatDate, formatTime } from './formatTakenAt';
 
 interface PhotoSidebarProps {
@@ -11,6 +12,8 @@ interface PhotoSidebarProps {
   isAdmin?: boolean;
   onToggleHidden?: (photoId: string, hidden: boolean) => void;
   isTogglingHidden?: boolean;
+  /** An "In albums" chip was clicked. */
+  onAlbumOpen?: () => void;
 }
 
 export function PhotoSidebar({
@@ -20,6 +23,7 @@ export function PhotoSidebar({
   isAdmin = false,
   onToggleHidden,
   isTogglingHidden = false,
+  onAlbumOpen,
 }: PhotoSidebarProps) {
   const isHidden = info?.hidden ?? photo.hidden ?? false;
   const merged = info ?? photo;
@@ -89,6 +93,8 @@ export function PhotoSidebar({
             contentType={merged.content_type}
           />
         )}
+
+        <PhotoAlbums albums={info?.albums} onOpen={onAlbumOpen} />
       </div>
 
       {/* EXIF / Details */}

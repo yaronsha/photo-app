@@ -3,6 +3,8 @@ import { SideNav } from './layout/SideNav';
 import { MobileBottomNav } from './layout/MobileBottomNav';
 import { GalleryPage } from './features/gallery/GalleryPage';
 import { GamesPage } from './features/games/GamesPage';
+import { AlbumsPage } from './features/albums/AlbumsPage';
+import { AlbumPage } from './features/albums/AlbumPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { AccessDenied } from './features/auth/AccessDenied';
 import { useSession, toAuthUser } from './lib/session';
@@ -63,6 +65,8 @@ export function App() {
       <div className="md:ml-[280px] min-h-screen flex flex-col pb-[60px] md:pb-0">
         <Routes>
           <Route path="/" element={<GalleryPage isAdmin={isAdmin} />} />
+          <Route path="/albums" element={<AlbumsPage />} />
+          <Route path="/albums/:albumId" element={<AlbumPage isAdmin={isAdmin} />} />
           <Route path="/games" element={<GamesPage />} />
           {/* Catch-all → gallery */}
           <Route path="*" element={<GalleryPage isAdmin={isAdmin} />} />

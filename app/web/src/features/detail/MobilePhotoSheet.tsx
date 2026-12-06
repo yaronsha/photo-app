@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import type { PhotoInfo, SearchResult } from '../../api/types';
 import { PhotoLabels } from './PhotoLabels';
+import { PhotoAlbums } from './PhotoAlbums';
 import { formatDate, formatTime, formatWeekday } from './formatTakenAt';
 
 const DRAG_THRESHOLD = 40;
@@ -22,6 +23,8 @@ interface MobilePhotoSheetProps {
   isAdmin?: boolean;
   onToggleHidden?: (photoId: string, hidden: boolean) => void;
   isTogglingHidden?: boolean;
+  /** An "In albums" chip was clicked. */
+  onAlbumOpen?: () => void;
 }
 
 /**
@@ -41,6 +44,7 @@ export function MobilePhotoSheet({
   isAdmin = false,
   onToggleHidden,
   isTogglingHidden = false,
+  onAlbumOpen,
 }: MobilePhotoSheetProps) {
   const touchY0 = useRef(0);
   const touchX0 = useRef(0);
@@ -223,6 +227,8 @@ export function MobilePhotoSheet({
                 contentType={merged.content_type}
               />
             )}
+
+            <PhotoAlbums albums={info?.albums} onOpen={onAlbumOpen} />
 
             {locationName && (
               <div className="flex items-center gap-sm text-body-md text-on-surface">

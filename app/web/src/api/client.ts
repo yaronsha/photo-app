@@ -1,4 +1,11 @@
-import type { Person, SearchParams, SearchResponse, PhotoInfo } from './types';
+import type {
+  AlbumDetail,
+  AlbumSummary,
+  Person,
+  SearchParams,
+  SearchResponse,
+  PhotoInfo,
+} from './types';
 import { supabase } from '../lib/supabase';
 
 const BASE = '';
@@ -72,6 +79,7 @@ export function fetchSearch(params: SearchParams): Promise<SearchResponse> {
   }
   if (params.include_docs) q.set('include_docs', 'true');
   if (params.hidden === 'only') q.set('hidden', 'only');
+  if (params.album_id) q.set('album_id', params.album_id);
   return apiFetch<SearchResponse>(`/search?${q.toString()}`);
 }
 
@@ -85,4 +93,21 @@ export function setPhotoHidden(
 
 export function fetchPhotoInfo(photoId: string): Promise<PhotoInfo> {
   return apiFetch<PhotoInfo>(`/photo/${encodeURIComponent(photoId)}/info`);
+}
+
+export function fetchAlbums(): Promise<AlbumSummary[]> {
+  return apiFetch<AlbumSummary[]>('/api/albums');
+}
+
+export function fetchAlbum(albumId: string): Promise<AlbumDetail> {
+  return apiFetch<AlbumDetail>(`/api/albums/${encodeURIComponent(albumId)}`);
+}
+
+export function fetchAlbumPhotos(
+  albumId: string,
+  params: { day?: string; limit: number; offset: number },
+): Promise<SearchResponse> {
+  const q = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) });
+  if (params.day) q.set('day', params.day);
+  return apiFetch<SearchResponse>(`/api/albums/${encodeURIComponent(albumId)}/photos?${q}`);
 }

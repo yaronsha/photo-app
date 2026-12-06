@@ -18,7 +18,11 @@ class VectorBackend(Protocol):
         qvec: list[float],
         n: int,
         year_filter: int | None = None,
-    ) -> list[tuple[str, float]]: ...
+        photo_ids: list[str] | None = None,
+    ) -> list[tuple[str, float]]:
+        """Nearest ``n`` photos. ``photo_ids`` limits the candidates to those
+        ids (album filter), so ranking happens inside that set."""
+        ...
 
     def distinct_embed_models(self) -> set[str]: ...
 

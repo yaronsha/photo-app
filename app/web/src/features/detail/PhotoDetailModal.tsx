@@ -188,6 +188,7 @@ export function PhotoDetailModal({
           isAdmin={isAdmin}
           onToggleHidden={onToggleHidden}
           isTogglingHidden={isTogglingHidden}
+          onAlbumOpen={onClose}
         />
         <MobilePhotoSheet
           photo={photo}
@@ -201,6 +202,7 @@ export function PhotoDetailModal({
           isAdmin={isAdmin}
           onToggleHidden={onToggleHidden}
           isTogglingHidden={isTogglingHidden}
+          onAlbumOpen={onClose}
         />
       </main>
     </div>

@@ -26,6 +26,25 @@ export function MobileBottomNav({ user }: { user?: AuthUser | null }) {
       </NavLink>
 
       <NavLink
+        to="/albums"
+        className={({ isActive }) =>
+          `flex flex-col items-center gap-xs ${isActive ? 'text-primary font-bold' : 'text-on-surface-variant'}`
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <span
+              className="material-symbols-outlined"
+              style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
+            >
+              photo_album
+            </span>
+            <span className="text-[10px] uppercase tracking-tighter">Albums</span>
+          </>
+        )}
+      </NavLink>
+
+      <NavLink
         to="/games"
         className={({ isActive }) =>
           `flex flex-col items-center gap-xs ${isActive ? 'text-primary font-bold' : 'text-on-surface-variant'}`

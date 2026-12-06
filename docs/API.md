@@ -38,6 +38,7 @@ Hybrid semantic + filter search.
 | `person_id` | string (repeatable) | _none_ | Multiple `?person_id=yaron&person_id=noa` |
 | `people_mode` | `any` \| `all` | `any` | `all` = photos containing every listed person |
 | `include_docs` | bool | `false` | When false, excludes `content_type IN ('document','other')` |
+| `album_id` | string | _none_ | Only photos in this album. Counts as a filter, so it works alone (browse the album). With `q`, ranking is done inside the album, with no 200-result cap. Album-scoped results keep undated photos and documents |
 | `hidden` | `exclude` \| `only` | `exclude` | `exclude` leaves out admin-hidden photos (for everyone, admins included). `only` = admin "Hidden" view: just hidden photos, including documents and undated ones, and works with no other filter. Non-admins get 403 for `only` |
 
 **Behavior:**
@@ -77,6 +78,24 @@ Hybrid semantic + filter search.
 
 `has_more` is `true` when more results exist beyond the current `offset + limit` window. Use with `offset` to implement "Load more" pagination.
 
+### `GET /api/albums`
+Albums with at least one non-hidden photo, newest last photo first.
+
+```json
+[{"id": "gp_…", "title": "Peru", "photo_count": 783,
+  "start": "2019-05-07T09:12:00", "end": "2019-05-30T18:01:00",
+  "album_date": "2019-06-01T…", "access": "protected", "source": "google_takeout",
+  "kind": "own", "cover_ids": ["…", "…", "…"]}]
+```
+
+`start`/`end` = taken_at of the first and last photo. `kind`: `own`, `google` (made by Google Photos) or `people` (see ARCHITECTURE.md). `cover_ids` = up to 3 first photos.
+
+### `GET /api/albums/{album_id}`
+One album (same fields minus `cover_ids`) plus `days: [{date, count}]` (by taken date) and `people: [{id, name, count}]` (top 8). 404 if unknown or with no visible photos.
+
+### `GET /api/albums/{album_id}/photos`
+The album's non-hidden photos, oldest first (undated last), in the `/search` result shape: `{"results": [...], "has_more": bool}`. Params: `day` (exactly `YYYY-MM-DD`, one day only; 400 otherwise), `limit` (1-200, default 100), `offset`.
+
 ### `GET /thumb/{photo_id}`
 Returns the 400×400 JPEG thumbnail bytes for `photo_id` (16 hex chars), cached at `thumbs/{photo_id}.jpg` in the storage backend. EXIF orientation is baked in at generation time (`ImageOps.exif_transpose`).
 
@@ -115,7 +134,8 @@ Full metadata for one photo. Returns everything in `photos` row plus joined `peo
 ```
 id, caption, taken_at, location_name, description, tags, activities,
 people: [{id, name}], content_type, subject_type, primary_focus,
-indoor_outdoor, setting_type, sharpness, face_clarity_score, hidden
+indoor_outdoor, setting_type, sharpness, face_clarity_score, hidden,
+albums: [{id, title}]   (only albums that have a visible photo)
 ```
 
 404 for non-admins when the photo is hidden.
@@ -139,7 +159,7 @@ indoor_outdoor, setting_type, sharpness, face_clarity_score, hidden
 
 ## Auth
 
-JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
+JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/api/albums*`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
 
 Tokens are verified by algorithm: **ES256/RS256** (current Supabase default) against the project's JWKS public keys, derived from `SUPABASE_URL`; **HS256** (legacy) against the `SUPABASE_JWT_SECRET` shared secret. Only configured trust material is honored, so the two paths can't be confused.
 
