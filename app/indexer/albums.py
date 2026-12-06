@@ -130,7 +130,9 @@ def scan_takeout(sources: list[Path]) -> dict[str, _AlbumScan]:
 
 
 def run_albums(folders: list[Path], dry_run: bool = False) -> dict:
-    init_schema()
+    # A dry run must not change the DB, not even by creating the new tables.
+    if not dry_run:
+        init_schema()
     albums = scan_takeout(folders)
 
     all_ids = set().union(*(a.photo_ids for a in albums.values())) if albums else set()
