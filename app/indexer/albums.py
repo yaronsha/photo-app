@@ -11,7 +11,9 @@ or the `.zip` files straight from Takeout, streamed, never extracted) and:
     matching on photo_id = sha256(file bytes)[:16], the same id merge/scan use
 
 It never copies photos or creates `photos` rows. Album photos not in the DB
-are counted and reported (usually: that export was never merged).
+are counted and reported (usually: that export was never merged). An album
+with no photos in the DB is not saved, and album rows left with no linked
+photos are removed, so the albums table only holds albums you can open.
 
 A media file is in an album when its parent folder is not a year folder
 ("Photos from YYYY") and not the Takeout / Google Photos root (the folder
@@ -33,7 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import IO, Callable, Iterator
 
-from sqlalchemy import select
+from sqlalchemy import delete, inspect, select
 
 from ..db import Album, Photo, PhotoAlbum, get_session, init_schema
 from ..db.upsert import _insert
@@ -221,6 +223,8 @@ def run_albums(folders: list[Path], dry_run: bool = False, reindex: bool = False
 
     now = datetime.now(timezone.utc).isoformat()
     linked_total = 0
+    empty: list[str] = []
+    linked_ids: set[str] = set()
     print(f"\n{'[DRY RUN] ' if dry_run else ''}{len(albums)} albums:")
     for folder in sorted(albums):
         scan = albums[folder]
@@ -234,6 +238,10 @@ def run_albums(folders: list[Path], dry_run: bool = False, reindex: bool = False
             f"{scan.videos} videos, date={album_date or '-'}"
         )
         linked_total += len(matched)
+        if not matched:
+            empty.append(title)
+            continue
+        linked_ids.add(album_id_for(folder))
         if dry_run:
             continue
 
@@ -270,16 +278,45 @@ def run_albums(folders: list[Path], dry_run: bool = False, reindex: bool = False
                 )
                 session.execute(link.on_conflict_do_nothing())
 
+    removed = _remove_empty_albums(dry_run, linked_ids)
     unmatched = all_ids - known
     print(f"\n{'[DRY RUN] ' if dry_run else ''}albums done:")
-    print(f"  {len(albums)} albums")
+    print(f"  {len(albums)} albums found, {len(albums) - len(empty)} with photos in DB")
+    if empty:
+        print(
+            f"  {len(empty)} albums skipped, no linked photos in DB "
+            f"(missing export, or videos only): {', '.join(sorted(empty))}"
+        )
+    print(f"  {removed} empty album rows {'would be ' if dry_run else ''}removed")
     print(f"  {len(all_ids)} unique album photos, {len(all_ids & known)} in DB")
     print(f"  {len(unmatched)} album photos not in DB (export not merged?)")
     print(f"  {linked_total} photo-album links {'would be ' if dry_run else ''}written")
     return {
         "albums": len(albums),
+        "saved": len(albums) - len(empty),
+        "skipped_empty": len(empty),
+        "removed_empty": removed,
         "album_photos": len(all_ids),
         "matched": len(all_ids & known),
         "unmatched": len(unmatched),
         "links": linked_total,
     }
+
+
+def _remove_empty_albums(dry_run: bool, linked_this_run: set[str]) -> int:
+    """Delete this step's album rows with no linked photos (count on a dry run).
+
+    Links are never deleted by this step, so an album only ends up empty when
+    it was saved before photos were required (or its photos were deleted).
+    Only `source == SOURCE` rows are touched. A dry run leaves out albums this
+    run would link, so its count matches what the real run deletes.
+    """
+    with get_session() as session:
+        if not inspect(session.bind).has_table("albums"):
+            return 0
+        empty = (Album.source == SOURCE) & Album.id.not_in(select(PhotoAlbum.album_id))
+        if dry_run:
+            ids = session.execute(select(Album.id).where(empty)).scalars().all()
+            return len([i for i in ids if i not in linked_this_run])
+        result = session.execute(delete(Album).where(empty))
+        return result.rowcount or 0

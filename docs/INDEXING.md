@@ -58,6 +58,7 @@ uv run photos-index --step albums --folders ~/Downloads/takeout-*.zip
 - macOS artifacts (`._*`, `__MACOSX/`) are skipped
 - Album fields from the folder's `metadata.json`: `title` (falls back to folder name), `album_date`, `access`, `description`; the raw file is kept in `google_metadata` (enrichments, shared-album comments)
 - Photos are matched to the DB by `sha256(file_bytes)[:16]`, the same id as merge/scan. Only photos already in `photos` are linked; others are counted as "not in DB" (usually an export that was never merged). It never creates `photos` rows or copies files
+- An album with no linked photos in the DB (missing export, or videos only) is not saved, and this step's album rows (`source = google_takeout`) left with no linked photos are removed (a dry run reports how many). Re-run after merging a missing export to add those albums
 - Videos are counted but not linked (the DB holds images only)
 - Idempotent: albums upsert, links insert-or-ignore (chunks of 500). A run that doesn't see an album's metadata file keeps the stored title/date/metadata. Two sources giving one folder name different metadata print a warning. Duplicate-titled albums ("Name(1)") and Google auto albums ("Spotlight on …") are kept as they are
 - One short transaction per album
