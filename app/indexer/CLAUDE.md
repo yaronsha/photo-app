@@ -95,6 +95,12 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 - Don't add new ChromaDB metadata fields casually — vector DB stays minimal
 - Don't add long transactions in caption/embed — lock contention
 
+## Albums Step Specifics
+
+- Reads Takeout album folders (dirs or `.zip`, streamed) → `albums` + `photo_albums`; links only photos already in `photos`, never creates photo rows
+- No `*_indexed_at` on `photos`: the step re-reads the given Takeout each run, and albums upsert, links insert-or-ignore
+- Album id is derived from the folder name, so the same album across exports stays one row
+
 ## Thumb Step Specifics
 
 - 400×400 JPEG, `quality=85`, EXIF orientation applied via `ImageOps.exif_transpose`

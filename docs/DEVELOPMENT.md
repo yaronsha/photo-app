@@ -87,7 +87,8 @@ wrangler dev --remote --port 8787
 uv run photos-index --step <step> [--limit N] [--reindex]
 ```
 
-Steps: `merge | scan | google_metadata | location | pre_caption | caption | embed | thumb | all`.
+Steps: `merge | albums | scan | google_metadata | location | pre_caption | caption | embed | thumb | all`.
+`--folders` is required for `merge` and `albums` (`albums` also takes Takeout `.zip` files); `--dry-run` previews both without writing.
 See [INDEXING.md](INDEXING.md) for full step detail.
 
 ### Tests

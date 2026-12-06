@@ -9,6 +9,7 @@ Each step is independent and idempotent. Track progress via `*_indexed_at` colum
 
 ```
 0. merge            → storage(photos/{year}/...) + storage(sidecars/{id}.json) (auto-runs scan after)
+0b. albums          → Takeout album folders (dirs or .zip) → SQLite (albums, photo_albums)
 1. scan             → EXIF → SQLite
 2. google_metadata  → storage(sidecars/{id}.json) → SQLite
 3. location         → reverse_geocoder (offline) → SQLite (location_name)
@@ -41,6 +42,24 @@ uv run photos-index --step merge \
 - Sidecars copied to `data/sidecars/{photo_id}.json`
 - `--dry-run` previews without copying
 - Auto-runs `scan` after on success
+
+### 0b. albums — `app/indexer/albums.py`
+
+Recover Google Photos album membership, which `merge` drops when it flattens Takeout into year folders. Re-reads the original Takeout exports: unzipped folders or the Takeout `.zip` files (streamed, never extracted).
+
+```bash
+uv run photos-index --step albums --dry-run --folders ~/Downloads/takeout-*.zip
+uv run photos-index --step albums --folders ~/Downloads/takeout-*.zip
+```
+
+- Album folder = the parent folder of a photo, unless it is a year folder (`Photos from YYYY`) or the `Takeout` / `Google Photos` root
+- One `albums` row per folder name, id `gp_` + `sha256(folder_name)[:16]`, so the same album split across zips or exports is one row
+- Album fields from the folder's `metadata.json`: `title` (falls back to folder name), `album_date`, `access`, `description`; the raw file is kept in `google_metadata` (enrichments, shared-album comments)
+- Photos are matched to the DB by `sha256(file_bytes)[:16]`, the same id as merge/scan. Only photos already in `photos` are linked; others are counted as "not in DB" (usually an export that was never merged). It never creates `photos` rows or copies files
+- Videos are counted but not linked (the DB holds images only)
+- Idempotent: albums upsert, links insert-or-ignore. Duplicate-titled albums ("Name(1)") and Google auto albums ("Spotlight on …") are kept as they are
+- One short transaction per album
+- Not part of `--step all` (needs `--folders`)
 
 ### 1. scan — `app/indexer/scan.py`
 
@@ -170,6 +189,7 @@ uv run photos-index --step embed
 | Step | Skip condition | Forced by |
 |---|---|---|
 | merge | `id` already in DB or seen this run | (no force flag — re-run merges new files only) |
+| albums | none, always re-reads the given Takeout; upserts albums, ignores existing links | (re-run) |
 | scan | `scan_indexed_at IS NOT NULL` | `--reindex` |
 | google_metadata | `google_metadata_indexed_at IS NOT NULL` | `--reindex` |
 | location | `location_name IS NOT NULL` (and GPS present) | `--reindex` |

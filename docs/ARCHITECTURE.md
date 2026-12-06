@@ -119,9 +119,27 @@ photo_people (
     confidence  REAL — Phase 2 (NULL for Google-tagged)
     PK (photo_id, person_id)
 )
+
+albums (                        — Google Photos albums from Takeout (--step albums)
+    id              PK "gp_" + sha256(folder_name)[:16]
+    folder_name     UNIQUE, Takeout album folder name
+    title           from metadata.json (falls back to folder_name)
+    description
+    album_date      ISO, from metadata.json date
+    access          e.g. "protected"
+    source          "google_takeout"
+    google_metadata JSON — raw album metadata.json
+    indexed_at
+)
+
+photo_albums (
+    photo_id    FK photos (CASCADE)
+    album_id    FK albums (CASCADE)
+    PK (photo_id, album_id)
+)
 ```
 
-Indexes: `taken_at`, `photo_people.person_id`, `content_type`, `subject_type`, `setting_type`.
+Indexes: `taken_at`, `photo_people.person_id`, `photo_albums.album_id`, `content_type`, `subject_type`, `setting_type`.
 
 ## ChromaDB
 
