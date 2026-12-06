@@ -188,3 +188,37 @@ def test_large_album_links_in_chunks(tmp_env, tmp_path, monkeypatch):
     albums_mod.run_albums([root])
     with get_session() as s:
         assert s.query(PhotoAlbum).count() == 6
+
+
+def test_albums_without_photos_in_db_are_not_saved(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path)
+    # Only the never-imported photo is in "Spotlight on Noa" besides a.png;
+    # import b.png only, so Spotlight has no photos in the DB.
+    _import(tmp_env, peru / "b.png")
+
+    from app.indexer.albums import run_albums
+    result = run_albums([root])
+
+    assert result["albums"] == 2
+    assert result["saved"] == 1
+    assert result["skipped_empty"] == 1
+    with get_session() as s:
+        assert [a.folder_name for a in s.query(Album).all()] == ["Peru"]
+
+
+def test_existing_empty_album_rows_are_removed(tmp_env, tmp_path):
+    root, year, peru = _takeout(tmp_path)
+    _import(tmp_env, peru / "b.png")
+    from app.db import Album as A
+    from app.indexer.albums import album_id_for, run_albums
+    with get_session() as s:
+        s.add(A(id=album_id_for("Thailand 2019"), folder_name="Thailand 2019",
+                title="Thailand 2019", source="google_takeout"))
+        s.commit()
+
+    dry = run_albums([root], dry_run=True)
+    assert dry["removed_empty"] == 1
+    result = run_albums([root])
+    assert result["removed_empty"] == 1
+    with get_session() as s:
+        assert s.query(A).filter(A.folder_name == "Thailand 2019").count() == 0
