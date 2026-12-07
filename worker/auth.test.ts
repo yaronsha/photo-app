@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { verifyAuth } from "./auth";
+import { isAdmin, verifyAuth } from "./auth";
 
 const SUPABASE_URL = "https://test.supabase.co";
 const JWKS_URL = SUPABASE_URL + "/auth/v1/.well-known/jwks.json";
@@ -122,5 +122,22 @@ describe("verifyAuth", () => {
   it("passes through (auth disabled) when SUPABASE_URL is unset", async () => {
     const res = await verifyAuth(bearerRequest(), { ALLOWED_EMAILS: ALLOWED });
     expect(res).toEqual({ ok: true, claims: {} });
+  });
+});
+
+describe("isAdmin", () => {
+  it("treats everyone as admin when auth is disabled (local dev)", () => {
+    expect(isAdmin({}, {})).toBe(true);
+  });
+
+  it("checks ADMIN_EMAILS case-insensitively when auth is on", () => {
+    const env = { SUPABASE_URL: "https://x.supabase.co", ADMIN_EMAILS: " Boss@X.com , other@x.com" };
+    expect(isAdmin({ email: "boss@x.com" }, env)).toBe(true);
+    expect(isAdmin({ email: "user@x.com" }, env)).toBe(false);
+    expect(isAdmin({}, env)).toBe(false);
+  });
+
+  it("makes nobody admin when ADMIN_EMAILS is empty", () => {
+    expect(isAdmin({ email: "boss@x.com" }, { SUPABASE_URL: "https://x.supabase.co" })).toBe(false);
   });
 });

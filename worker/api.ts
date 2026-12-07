@@ -1,0 +1,154 @@
+// Worker-side API: the endpoints that have moved out of the Python container.
+//
+// Moved so far (read-only): GET /people, /api/albums, /api/albums/{id},
+// /api/albums/{id}/photos, /photo/{id}/info. Everything else still goes to
+// the container.
+//
+// Safety valves while the port is in progress:
+// - No HYPERDRIVE binding → this handler steps aside (returns null) and the
+//   container serves the request exactly as before.
+// - A database error on a moved endpoint → logged, then the request is
+//   retried on the container, so a Worker bug degrades to today's behavior.
+// - `X-Api-Backend: container` on a request skips the Worker path, for
+//   side-by-side checks against the Python responses.
+// Responses from this path carry `X-Api-Backend: worker`.
+import config from "../config.json";
+import { isAdmin, verifyAuth, type AuthEnv } from "./auth";
+import { dbConfigured, withDb, type Db, type DbEnv } from "./db";
+import { albumPhotos, getAlbum, listAlbums, photoInfo } from "./queries";
+
+export interface ApiEnv extends AuthEnv, DbEnv {}
+
+type Forward = (request: Request) => Response | Promise<Response>;
+
+const ALBUM_RE = /^\/api\/albums\/([^/]+)$/;
+const ALBUM_PHOTOS_RE = /^\/api\/albums\/([^/]+)\/photos$/;
+const PHOTO_INFO_RE = /^\/photo\/([^/]+)\/info$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+class HttpError extends Error {
+  constructor(public status: number, public detail: string) {
+    super(detail);
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "X-Api-Backend": "worker" },
+  });
+}
+
+/** A real calendar date in YYYY-MM-DD form, like Python's date.fromisoformat. */
+function isIsoDay(value: string): boolean {
+  if (!DAY_RE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/** An integer query param in [min, max], or the default when absent.
+ *  Out of range → 422, like FastAPI's Query(ge=, le=) validation. */
+function intParam(url: URL, name: string, dflt: number, min: number, max = Infinity): number {
+  const raw = url.searchParams.get(name);
+  if (raw === null) return dflt;
+  if (!/^-?\d+$/.test(raw)) throw new HttpError(422, `${name} must be an integer`);
+  const n = Number(raw);
+  if (n < min || n > max) throw new HttpError(422, `${name} must be between ${min} and ${max}`);
+  return n;
+}
+
+/** decodeURIComponent, or null for a malformed escape (the request then
+ *  goes to the container, which answers it as it always has). */
+function decodeSegment(seg: string): string | null {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return null;
+  }
+}
+
+type Route = (db: Db, url: URL, claims: Record<string, unknown>, env: ApiEnv) => Promise<Response>;
+
+function matchRoute(request: Request, url: URL): Route | null {
+  if (request.method !== "GET") return null;
+  const path = url.pathname;
+
+  if (path === "/api/albums") {
+    return async (db) => json(await listAlbums(db));
+  }
+  let m = ALBUM_PHOTOS_RE.exec(path);
+  if (m) {
+    const albumId = decodeSegment(m[1]);
+    if (albumId === null) return null;
+    return async (db, u) => {
+      const day = u.searchParams.get("day") || null;
+      if (day && !isIsoDay(day)) throw new HttpError(400, "invalid day: expected YYYY-MM-DD");
+      const limit = intParam(u, "limit", 100, 1, 200);
+      const offset = intParam(u, "offset", 0, 0);
+      return json(await albumPhotos(db, albumId, { day, limit, offset }));
+    };
+  }
+  m = ALBUM_RE.exec(path);
+  if (m) {
+    const albumId = decodeSegment(m[1]);
+    if (albumId === null) return null;
+    return async (db) => {
+      const album = await getAlbum(db, albumId);
+      if (!album) throw new HttpError(404, "Album not found");
+      return json(album);
+    };
+  }
+  m = PHOTO_INFO_RE.exec(path);
+  if (m) {
+    const photoId = decodeSegment(m[1]);
+    if (photoId === null) return null;
+    return async (db, _u, claims, env) => {
+      const info = await photoInfo(db, photoId, isAdmin(claims, env));
+      if (!info) throw new HttpError(404, "Photo not found");
+      return json(info);
+    };
+  }
+  return null;
+}
+
+/** Serve a moved endpoint, or return null to let the caller forward the
+ *  request to the container. */
+export async function handleApi(
+  request: Request,
+  env: ApiEnv,
+  ctx: ExecutionContext,
+  forwardToContainer: Forward,
+  // Injected in tests; prod opens a Hyperdrive client per request.
+  runDb: <T>(fn: (db: Db) => Promise<T>) => Promise<T> = (fn) => withDb(env, ctx, fn),
+): Promise<Response | null> {
+  if (!dbConfigured(env)) return null;
+  if (request.headers.get("X-Api-Backend") === "container") return null;
+
+  const url = new URL(request.url);
+  // The family list comes from config.json, so it needs no database.
+  if (request.method === "GET" && url.pathname === "/people") {
+    const auth = await verifyAuth(request, env);
+    if (!auth.ok) return json({ detail: auth.detail }, auth.status);
+    return json(config.people.map((p) => ({ id: p.id, name: p.name })));
+  }
+
+  const route = matchRoute(request, url);
+  if (!route) return null;
+
+  const auth = await verifyAuth(request, env);
+  if (!auth.ok) return json({ detail: auth.detail }, auth.status);
+
+  try {
+    return await runDb((db) => route(db, url, auth.claims, env));
+  } catch (err) {
+    if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
+    console.error(
+      JSON.stringify({
+        msg: "worker api failed, falling back to container",
+        path: url.pathname,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return forwardToContainer(request);
+  }
+}

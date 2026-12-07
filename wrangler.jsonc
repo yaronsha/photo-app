@@ -2,6 +2,8 @@
   "name": "photo-app",
   "main": "worker/index.ts",
   "compatibility_date": "2026-05-01",
+  // `pg` (Worker-side API, worker/db.ts) needs Node's net/tls shims.
+  "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
     "R2_BUCKET": "shapira-photos-prod",

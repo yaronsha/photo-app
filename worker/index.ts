@@ -1,4 +1,5 @@
 import { Container, getContainer } from "@cloudflare/containers";
+import { handleApi } from "./api";
 import { handleHide, handleThumb } from "./thumb";
 
 // Secrets to bridge from Worker env into the container sandbox.
@@ -45,6 +46,12 @@ export default {
     }
 
     const forward = (req: Request) => getContainer(env.API_CONTAINER, "api").fetch(req);
+
+    // Endpoints already ported to the Worker (null = not one of them, or the
+    // Worker API is off because no HYPERDRIVE binding is configured).
+    const served = await handleApi(request, env, ctx, forward);
+    if (served) return served;
+
     const hidden = await handleHide(request, ctx, forward);
     if (hidden) return hidden;
 

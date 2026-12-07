@@ -8,6 +8,7 @@ export interface AuthEnv {
   SUPABASE_URL?: string;
   SUPABASE_JWKS_URL?: string;
   ALLOWED_EMAILS?: string;
+  ADMIN_EMAILS?: string;
 }
 
 export type AuthResult =
@@ -34,10 +35,9 @@ function getJwks(url: string): ReturnType<typeof createRemoteJWKSet> {
   return jwks;
 }
 
-function allowedEmails(env: AuthEnv): Set<string> {
-  const raw = env.ALLOWED_EMAILS ?? "";
+function emailSet(raw: string | undefined): Set<string> {
   return new Set(
-    raw
+    (raw ?? "")
       .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter((e) => e.length > 0),
@@ -93,11 +93,20 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   }
 
   // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
-  const allowed = allowedEmails(env);
+  const allowed = emailSet(env.ALLOWED_EMAILS);
   const email = String(claims.email ?? "").toLowerCase();
   if (allowed.size === 0 || !allowed.has(email)) {
     return { ok: false, status: 403, detail: "email not allowed" };
   }
 
   return { ok: true, claims };
+}
+
+/** Same rule as is_admin in app/api/auth.py: with auth disabled (no
+ *  SUPABASE_URL, local dev) everyone is admin; otherwise the verified email
+ *  must be in ADMIN_EMAILS, and an empty list means nobody is. */
+export function isAdmin(claims: Record<string, unknown>, env: AuthEnv): boolean {
+  if (!jwksUrl(env)) return true;
+  const email = String(claims.email ?? "").toLowerCase();
+  return email.length > 0 && emailSet(env.ADMIN_EMAILS).has(email);
 }

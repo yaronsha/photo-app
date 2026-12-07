@@ -145,7 +145,14 @@ def _postgres_is_ready(url: str) -> bool:
 
 
 @pytest.fixture(scope="session")
-def postgres_url(docker_ip, docker_services):
+def postgres_url(request):
+    # TEST_POSTGRES_URL points the integration tests at an already-running
+    # Postgres + pgvector (e.g. a local one) instead of starting Docker.
+    override = os.environ.get("TEST_POSTGRES_URL")
+    if override:
+        return override
+    docker_ip = request.getfixturevalue("docker_ip")
+    docker_services = request.getfixturevalue("docker_services")
     port = docker_services.port_for("postgres", 5432)
     url = f"postgresql+psycopg://test:test@{docker_ip}:{port}/photos_test"
     docker_services.wait_until_responsive(

@@ -1,0 +1,745 @@
+{
+  "list_albums": {
+    "kind": "list_albums",
+    "args": {},
+    "result": [
+      {
+        "id": "alb_grandma",
+        "title": "אתי",
+        "photo_count": 3,
+        "start": "1998-05-05T12:00:00",
+        "end": "2024-01-01T12:00:00",
+        "album_date": null,
+        "access": "shared",
+        "source": "takeout",
+        "kind": "people",
+        "cover_ids": [
+          "b000000000000001",
+          "a000000000000003",
+          "b000000000000002"
+        ]
+      },
+      {
+        "id": "alb_pair",
+        "title": "Noa & Avi",
+        "photo_count": 1,
+        "start": "2022-09-09T12:00:00",
+        "end": "2022-09-09T12:00:00",
+        "album_date": null,
+        "access": null,
+        "source": "takeout",
+        "kind": "google",
+        "cover_ids": [
+          "d000000000000001"
+        ]
+      },
+      {
+        "id": "alb_trip",
+        "title": "Trip to Vietnam",
+        "photo_count": 1,
+        "start": "2022-09-09T12:00:00",
+        "end": "2022-09-09T12:00:00",
+        "album_date": null,
+        "access": null,
+        "source": "takeout",
+        "kind": "google",
+        "cover_ids": [
+          "d000000000000001"
+        ]
+      },
+      {
+        "id": "alb_iceland",
+        "title": "Iceland 2019",
+        "photo_count": 5,
+        "start": "2019-07-01T10:00:00",
+        "end": "2019-07-03T18:00:00",
+        "album_date": "2019-07-01",
+        "access": "private",
+        "source": "takeout",
+        "kind": "own",
+        "cover_ids": [
+          "a000000000000001",
+          "a000000000000002",
+          "a000000000000003"
+        ]
+      }
+    ]
+  },
+  "album:alb_iceland": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "alb_iceland"
+    },
+    "result": {
+      "id": "alb_iceland",
+      "title": "Iceland 2019",
+      "photo_count": 5,
+      "start": "2019-07-01T10:00:00",
+      "end": "2019-07-03T18:00:00",
+      "album_date": "2019-07-01",
+      "access": "private",
+      "source": "takeout",
+      "kind": "own",
+      "days": [
+        {
+          "date": "2019-07-01",
+          "count": 2
+        },
+        {
+          "date": "2019-07-02",
+          "count": 1
+        },
+        {
+          "date": "2019-07-03",
+          "count": 1
+        }
+      ],
+      "people": [
+        {
+          "id": "noa",
+          "name": "Noa Shapira",
+          "count": 2
+        },
+        {
+          "id": "avi",
+          "name": "Avi Shapira",
+          "count": 1
+        },
+        {
+          "id": "eti",
+          "name": "Eti Shapira",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "album:alb_grandma": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "alb_grandma"
+    },
+    "result": {
+      "id": "alb_grandma",
+      "title": "אתי",
+      "photo_count": 3,
+      "start": "1998-05-05T12:00:00",
+      "end": "2024-01-01T12:00:00",
+      "album_date": null,
+      "access": "shared",
+      "source": "takeout",
+      "kind": "people",
+      "days": [
+        {
+          "date": "1998-05-05",
+          "count": 1
+        },
+        {
+          "date": "2019-07-02",
+          "count": 1
+        },
+        {
+          "date": "2024-01-01",
+          "count": 1
+        }
+      ],
+      "people": [
+        {
+          "id": "eti",
+          "name": "Eti Shapira",
+          "count": 3
+        }
+      ]
+    }
+  },
+  "album:alb_trip": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "alb_trip"
+    },
+    "result": {
+      "id": "alb_trip",
+      "title": "Trip to Vietnam",
+      "photo_count": 1,
+      "start": "2022-09-09T12:00:00",
+      "end": "2022-09-09T12:00:00",
+      "album_date": null,
+      "access": null,
+      "source": "takeout",
+      "kind": "google",
+      "days": [
+        {
+          "date": "2022-09-09",
+          "count": 1
+        }
+      ],
+      "people": []
+    }
+  },
+  "album:alb_hidden": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "alb_hidden"
+    },
+    "result": null
+  },
+  "album:alb_empty": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "alb_empty"
+    },
+    "result": null
+  },
+  "album:missing": {
+    "kind": "get_album",
+    "args": {
+      "album_id": "missing"
+    },
+    "result": null
+  },
+  "photos:alb_iceland": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_iceland",
+      "limit": 100,
+      "offset": 0
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "photos:alb_iceland:page1": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_iceland",
+      "limit": 2,
+      "offset": 0
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
+  },
+  "photos:alb_iceland:page2": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_iceland",
+      "limit": 2,
+      "offset": 2
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
+  },
+  "photos:alb_iceland:page3": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_iceland",
+      "limit": 2,
+      "offset": 4
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "photos:alb_iceland:day": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_iceland",
+      "day": "2019-07-01",
+      "limit": 100,
+      "offset": 0
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "photos:alb_hidden": {
+    "kind": "album_photos",
+    "args": {
+      "album_id": "alb_hidden",
+      "limit": 100,
+      "offset": 0
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "info:a1:user": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "a000000000000001",
+      "admin": false
+    },
+    "result": {
+      "id": "a000000000000001",
+      "caption": "Family at a waterfall",
+      "taken_at": "2019-07-01T10:00:00",
+      "location_name": "Reykjavik",
+      "description": "Iceland day 1",
+      "tags": [
+        "waterfall",
+        "family"
+      ],
+      "people": [
+        {
+          "id": "avi",
+          "name": "Avi Shapira"
+        },
+        {
+          "id": "noa",
+          "name": "Noa Shapira"
+        }
+      ],
+      "activities": [
+        "hiking"
+      ],
+      "content_type": "photo",
+      "subject_type": "people",
+      "primary_focus": "people",
+      "indoor_outdoor": "outdoor",
+      "setting_type": "nature",
+      "sharpness": "sharp",
+      "face_clarity_score": 4,
+      "hidden": false,
+      "albums": [
+        {
+          "id": "alb_iceland",
+          "title": "Iceland 2019"
+        }
+      ]
+    }
+  },
+  "info:a3:user": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "a000000000000003",
+      "admin": false
+    },
+    "result": {
+      "id": "a000000000000003",
+      "caption": "Black sand beach",
+      "taken_at": "2019-07-02T08:30:00",
+      "location_name": "Vik",
+      "description": null,
+      "tags": [
+        "beach"
+      ],
+      "people": [
+        {
+          "id": "eti",
+          "name": "Eti Shapira"
+        }
+      ],
+      "activities": [],
+      "content_type": "photo",
+      "subject_type": "landscape",
+      "primary_focus": "scenery",
+      "indoor_outdoor": "outdoor",
+      "setting_type": "beach",
+      "sharpness": "soft",
+      "face_clarity_score": null,
+      "hidden": false,
+      "albums": [
+        {
+          "id": "alb_iceland",
+          "title": "Iceland 2019"
+        },
+        {
+          "id": "alb_grandma",
+          "title": "אתי"
+        }
+      ]
+    }
+  },
+  "info:a4:user": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "a000000000000004",
+      "admin": false
+    },
+    "result": null
+  },
+  "info:a4:admin": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "a000000000000004",
+      "admin": true
+    },
+    "result": {
+      "id": "a000000000000004",
+      "caption": "Hidden one",
+      "taken_at": "2019-07-03T09:00:00",
+      "location_name": null,
+      "description": null,
+      "tags": [],
+      "people": [
+        {
+          "id": "eti",
+          "name": "Eti Shapira"
+        },
+        {
+          "id": "noa",
+          "name": "Noa Shapira"
+        }
+      ],
+      "activities": [],
+      "content_type": "photo",
+      "subject_type": null,
+      "primary_focus": null,
+      "indoor_outdoor": null,
+      "setting_type": null,
+      "sharpness": null,
+      "face_clarity_score": null,
+      "hidden": true,
+      "albums": [
+        {
+          "id": "alb_iceland",
+          "title": "Iceland 2019"
+        }
+      ]
+    }
+  },
+  "info:c1:admin": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "c000000000000001",
+      "admin": true
+    },
+    "result": {
+      "id": "c000000000000001",
+      "caption": "Only hidden",
+      "taken_at": "2021-03-03T12:00:00",
+      "location_name": null,
+      "description": null,
+      "tags": [],
+      "people": [],
+      "activities": [],
+      "content_type": "photo",
+      "subject_type": null,
+      "primary_focus": null,
+      "indoor_outdoor": null,
+      "setting_type": null,
+      "sharpness": null,
+      "face_clarity_score": null,
+      "hidden": true,
+      "albums": []
+    }
+  },
+  "info:missing:admin": {
+    "kind": "photo_info",
+    "args": {
+      "photo_id": "ffffffffffffffff",
+      "admin": true
+    },
+    "result": null
+  }
+}
