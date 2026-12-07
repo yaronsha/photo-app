@@ -4,8 +4,8 @@ import { authEnabled, authMode, rejectCrossSite, verifyAuth } from "./auth";
 
 // Cloudflare Access mode: the Worker accepts only the Cf-Access-Jwt-Assertion
 // header, signed by the team's keys for this app's AUD, and still checks
-// that's all: the Access policy is the one email list (ALLOWED_EMAILS is not
-// consulted in this mode).
+// ALLOWED_EMAILS only if it is set (a backstop); unset, the Access policy is the
+// one email list.
 
 const TEAM = "family.cloudflareaccess.com";
 const CERTS_URL = `https://${TEAM}/cdn-cgi/access/certs`;
@@ -96,11 +96,19 @@ describe("verifyAuth with Cloudflare Access", () => {
     expect(res.ok).toBe(true);
   });
 
-  it("doesn't consult ALLOWED_EMAILS: the Access policy is the one list", async () => {
-    // Cloudflare only issues this app's token to emails its policy allows.
+  it("with ALLOWED_EMAILS unset, the Access policy is the one list", async () => {
     const token = await accessToken({ email: "added-in-dashboard@example.com" });
-    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), {
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
+    });
     expect(res.ok).toBe(true);
+  });
+
+  it("with ALLOWED_EMAILS set, it still backstops the policy", async () => {
+    const token = await accessToken({ email: "let-in-by-a-weak-policy@example.com" });
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
+    expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
 
   it("returns 403 for a service token (no email claim)", async () => {

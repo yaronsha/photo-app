@@ -209,11 +209,16 @@ def require_auth(request: Request) -> dict:
     email = (claims.get("email") or "").lower()
 
     if access:
-        # The Access policy is the one list of who may sign in: Cloudflare
-        # only issues a token for this app's AUD to emails the policy allows,
-        # and signature, AUD and issuer were verified above. ALLOWED_EMAILS
-        # is not consulted. Service tokens (no email) are still refused.
+        # Service tokens (no email) are refused.
         if not email:
+            raise HTTPException(status_code=403, detail="email not allowed")
+        # The Access policy is meant to be the one list: Cloudflare only
+        # issues an Access app's token to emails that app's policy allows, so
+        # every AUD in ACCESS_AUD must use the same policy. ALLOWED_EMAILS, if
+        # set, is still enforced as a backstop; leave it unset to rely on the
+        # policy alone.
+        backstop = _allowed_emails()
+        if backstop and email not in backstop:
             raise HTTPException(status_code=403, detail="email not allowed")
         return claims
 

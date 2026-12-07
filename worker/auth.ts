@@ -198,12 +198,17 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   const email = String(claims.email ?? "").toLowerCase();
 
   if (access && access !== "partial") {
-    // The Access policy is the one list of who may sign in: Cloudflare only
-    // issues a token for this app's AUD to emails the policy allows, and the
-    // signature, AUD and issuer were checked above. ALLOWED_EMAILS is not
-    // consulted here. A token must still name a person (service tokens have
-    // no email).
+    // A token must name a person (service tokens have no email).
     if (!email) {
+      return { ok: false, status: 403, detail: "email not allowed" };
+    }
+    // The Access policy is meant to be the one list of who may sign in:
+    // Cloudflare only issues a token for an Access app to emails that app's
+    // policy allows. Every AUD in ACCESS_AUD must therefore use that same
+    // policy. If ALLOWED_EMAILS is set, it is still enforced as a backstop
+    // (e.g. during the switch); leave it unset to rely on the policy alone.
+    const backstop = emailSet(env.ALLOWED_EMAILS);
+    if (backstop.size > 0 && !backstop.has(email)) {
       return { ok: false, status: 403, detail: "email not allowed" };
     }
     return { ok: true, claims };
