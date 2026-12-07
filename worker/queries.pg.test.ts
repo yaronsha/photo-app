@@ -12,6 +12,17 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "./db";
 import { albumPhotos, getAlbum, listAlbums, photoInfo } from "./queries";
+import { search } from "./search";
+
+// Mirrors fake_embedding in tests/test_worker_parity.py.
+function fakeEmbedding(text: string): number[] {
+  const vec = new Array(1536).fill(0);
+  for (const part of text.replace(/^v:/, "").split(",")) {
+    const [axis, weight] = part.split("=");
+    vec[Number(axis) - 1] = Number(weight);
+  }
+  return vec;
+}
 
 const FIXTURES = join(__dirname, "..", "tests", "fixtures", "worker_parity");
 const rawUrl = process.env.TEST_POSTGRES_URL;
@@ -82,6 +93,25 @@ describe.skipIf(!url)("worker queries match the Python golden file", () => {
         });
       case "photo_info":
         return photoInfo(db, a.photo_id, a.admin);
+      case "search": {
+        const s = c.args as Record<string, unknown>;
+        return search(
+          db,
+          {
+            q: (s.q as string) ?? null,
+            limit: (s.limit as number) ?? 50,
+            offset: (s.offset as number) ?? 0,
+            dateFrom: (s.date_from as string) ?? null,
+            dateTo: (s.date_to as string) ?? null,
+            personIds: (s.person_ids as string[]) ?? [],
+            peopleMode: (s.people_mode as "any" | "all") ?? "any",
+            includeDocs: (s.include_docs as boolean) ?? false,
+            hidden: (s.hidden as "exclude" | "only") ?? "exclude",
+            albumId: (s.album_id as string) ?? null,
+          },
+          async (text) => fakeEmbedding(text),
+        );
+      }
       default:
         throw new Error(`unknown case kind ${c.kind}`);
     }

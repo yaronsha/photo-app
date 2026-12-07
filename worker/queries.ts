@@ -150,11 +150,11 @@ export async function getAlbum(db: Db, albumId: string) {
 }
 
 // The photo columns a result card or the details panel needs.
-const RESULT_COLUMNS = `p.id, p.caption, p.taken_at, p.location_name, p.tags, p.activities,
+export const RESULT_COLUMNS = `p.id, p.caption, p.taken_at, p.location_name, p.tags, p.activities,
   p.content_type, p.subject_type, p.setting_type, p.sharpness, p.face_clarity_score,
   p.primary_focus, p.indoor_outdoor, p.hidden_at`;
 
-interface PhotoRow {
+export interface PhotoRow {
   id: string;
   caption: string | null;
   taken_at: string | null;
@@ -171,9 +171,9 @@ interface PhotoRow {
   hidden_at: string | null;
 }
 
-type PersonRef = { id: string; name: string };
+export type PersonRef = { id: string; name: string };
 
-async function attachPeople(db: Db, photoIds: string[]): Promise<Map<string, PersonRef[]>> {
+export async function attachPeople(db: Db, photoIds: string[]): Promise<Map<string, PersonRef[]>> {
   const out = new Map<string, PersonRef[]>(photoIds.map((id) => [id, []]));
   if (photoIds.length === 0) return out;
   const rows = await db.query<{ photo_id: string; id: string; name: string }>(

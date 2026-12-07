@@ -15,6 +15,8 @@ import json
 import os
 from pathlib import Path
 
+from contextlib import contextmanager
+
 import pytest
 from fastapi import HTTPException
 
@@ -44,7 +46,49 @@ CASES = [
     ("info:a4:admin", "photo_info", {"photo_id": "a000000000000004", "admin": True}),
     ("info:c1:admin", "photo_info", {"photo_id": "c000000000000001", "admin": True}),
     ("info:missing:admin", "photo_info", {"photo_id": "ffffffffffffffff", "admin": True}),
+    # /search. Query text "v:<axis>=<weight>,..." is turned into a vector by
+    # the fake embedder on both sides (see fake_embedding).
+    ("search:nothing", "search", {}),
+    ("search:blank-q", "search", {"q": "   "}),
+    ("search:browse:dates", "search", {"date_from": "2019-07-01", "date_to": "2019-07-02"}),
+    ("search:browse:docs", "search", {"date_from": "1990-01-01", "include_docs": True}),
+    ("search:browse:person-any", "search", {"person_ids": ["noa", "eti"]}),
+    ("search:browse:person-all", "search", {"person_ids": ["noa", "avi"], "people_mode": "all"}),
+    ("search:browse:person-all-repeat", "search",
+     {"person_ids": ["noa", "noa"], "people_mode": "all"}),
+    ("search:browse:page", "search", {"date_from": "1990-01-01", "limit": 2, "offset": 2}),
+    ("search:browse:hidden-only", "search", {"hidden": "only"}),
+    ("search:browse:album", "search", {"album_id": "alb_iceland"}),
+    ("search:browse:album-missing", "search", {"album_id": "nope"}),
+    ("search:vec", "search", {"q": "v:1=1,2=0.3"}),
+    ("search:vec:docs", "search", {"q": "v:1=1,4=0.7", "include_docs": True}),
+    ("search:vec:page", "search", {"q": "v:1=1,3=0.5", "limit": 2, "offset": 2}),
+    ("search:vec:same-year", "search",
+     {"q": "v:1=1", "date_from": "2019-07-01", "date_to": "2019-07-02"}),
+    ("search:vec:cross-year", "search",
+     {"q": "v:2=1,3=0.1", "date_from": "1998-01-01", "date_to": "2019-12-31"}),
+    ("search:vec:person-all", "search",
+     {"q": "v:1=1", "person_ids": ["noa", "avi"], "people_mode": "all"}),
+    ("search:vec:hidden-only", "search", {"q": "v:1=1", "hidden": "only"}),
+    ("search:vec:album", "search", {"q": "v:4=1,1=0.2", "album_id": "alb_iceland"}),
+    ("search:vec:album-page", "search",
+     {"q": "v:1=1", "album_id": "alb_iceland", "limit": 2, "offset": 1}),
+    ("search:vec:album-year", "search",
+     {"q": "v:2=1", "album_id": "alb_grandma", "date_from": "1998-01-01", "date_to": "1998-12-30"}),
+    ("search:vec:album-empty", "search", {"q": "v:1=1", "album_id": "alb_empty"}),
 ]
+
+EMBED_DIM = 1536
+
+
+def fake_embedding(text: str) -> list[float]:
+    """"v:1=1,2=0.5" -> 1.0 on axis 1, 0.5 on axis 2 (1-based), 0 elsewhere.
+    Mirrors fakeEmbedding in worker/search.pg.test.ts."""
+    vec = [0.0] * EMBED_DIM
+    for part in text.removeprefix("v:").split(","):
+        axis, weight = part.split("=")
+        vec[int(axis) - 1] = float(weight)
+    return vec
 
 
 def _normalize(value):
@@ -134,6 +178,37 @@ def _run(session, kind: str, args: dict, monkeypatch):
         except HTTPException as exc:
             assert exc.status_code == 404
             return None
+    if kind == "search":
+        from sqlalchemy.orm import sessionmaker
+
+        import app.search.query as query_mod
+        from app.vectordb.pgvector_backend import PgvectorBackend
+
+        class _FakeProvider:
+            def embed(self, text):
+                return fake_embedding(text)
+
+        monkeypatch.setattr(query_mod, "get_embed_provider", lambda: _FakeProvider())
+
+        @contextmanager
+        def _get_session():
+            yield session
+
+        monkeypatch.setattr(query_mod, "get_session", _get_session)
+        results, has_more = query_mod.search(
+            args.get("q"),
+            limit=args.get("limit", 50),
+            offset=args.get("offset", 0),
+            date_from=args.get("date_from"),
+            date_to=args.get("date_to"),
+            person_ids=args.get("person_ids") or None,
+            people_mode=args.get("people_mode", "any"),
+            include_docs=args.get("include_docs", False),
+            vector_db=PgvectorBackend(sessionmaker(bind=session.get_bind())),
+            hidden=args.get("hidden", "exclude"),
+            album_id=args.get("album_id"),
+        )
+        return {"results": [main_mod._result_json(r) for r in results], "has_more": has_more}
     raise AssertionError(kind)
 
 

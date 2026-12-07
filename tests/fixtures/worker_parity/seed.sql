@@ -72,3 +72,26 @@ INSERT INTO photo_albums (photo_id, album_id) VALUES
   ('d000000000000001', 'alb_trip'),
   ('d000000000000001', 'alb_pair'),
   ('a000000000000004', 'alb_hidden');
+
+-- Embeddings for the /search cases. Each photo points mostly along one or
+-- two of the first few axes; the tests' fake embedder turns a query like
+-- "v:1=1,2=0.5" into the vector with those weights (0 elsewhere), so the
+-- ranking is fixed and has no ties. year mirrors taken_at (NULL if undated).
+INSERT INTO embeddings (photo_id, embedding, embed_model, year)
+SELECT e.photo_id,
+       (SELECT array_agg(CASE g WHEN 1 THEN e.w1 WHEN 2 THEN e.w2 WHEN 3 THEN e.w3
+                                WHEN 4 THEN e.w4 ELSE 0 END ORDER BY g)
+        FROM generate_series(1, 1536) g)::real[]::vector,
+       'fake', e.year
+FROM (VALUES
+  ('a000000000000001', 1.0, 0.2, 0.0, 0.0, 2019),
+  ('a000000000000002', 0.8, 0.0, 0.6, 0.0, 2019),
+  ('a000000000000003', 0.3, 1.0, 0.0, 0.0, 2019),
+  ('a000000000000004', 1.0, 0.1, 0.0, 0.0, 2019),
+  ('a000000000000005', 0.7, 0.0, 0.0, 0.7, NULL),
+  ('a000000000000006', 0.4, 0.0, 1.0, 0.0, 2019),
+  ('b000000000000001', 0.5, 0.5, 0.0, 0.1, 1998),
+  ('b000000000000002', 0.2, 0.0, 0.0, 1.0, 2024),
+  ('c000000000000001', 0.9, 0.0, 0.0, 0.4, 2021),
+  ('d000000000000001', 0.0, 0.6, 0.8, 0.0, 2022)
+) AS e(photo_id, w1, w2, w3, w4, year);
