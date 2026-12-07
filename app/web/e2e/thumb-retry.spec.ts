@@ -35,6 +35,8 @@ test('a thumbnail that fails once is retried; one that keeps failing shows a pla
   expect(flakyCalls).toBe(2);
 
   const gone = page.getByRole('listitem', { name: 'Caption of gone' });
-  await expect(gone.getByRole('img', { name: 'Caption of gone' })).toBeVisible({ timeout: 6000 });
+  const goneTile = gone.getByRole('img', { name: 'Caption of gone' });
+  await expect(goneTile).toHaveAttribute('data-state', 'failed', { timeout: 6000 });
+  await expect(goneTile).toBeVisible();
   await expect(gone.locator('img')).toHaveCount(0);
 });
