@@ -38,7 +38,7 @@ The login page also offers "Email me a code" (`app/web/src/features/auth/EmailCo
 
 - **No sign-ups.** `shouldCreateUser: false` means only users that already exist in Supabase Auth get a code. Create the user first (Dashboard → Authentication → Users → Add user, auto-confirm).
 - **Allowlist still gates.** The email must also be in `ALLOWED_EMAILS`, exactly like a Google user. Don't add test accounts to `ADMIN_EMAILS`.
-- **No account probing.** Apart from a 429 rate-limit message, the form moves to the code step whether or not the address exists, and a bad code shows one generic message.
+- **No account probing.** The form moves to the same code step whatever Supabase answers, including "no such user" and the 60-second resend limit (a 429 that only existing accounts can hit), and a bad code shows one generic message.
 - **Code vs link.** Supabase's default "Magic link" email contains a link, not a code. Add `{{ .Token }}` to the *Magic link or OTP* template (Dashboard → Authentication → Emails) and remove the link to get a 6-digit code. Clicking the link also signs in, because supabase-js reads the session from the URL on load, so the feature works before the template is changed. Note: free projects created after 3 June 2026 can't edit templates on the default email sender; custom SMTP removes that limit.
 - **Email delivery limits.** Supabase's built-in sender only delivers to members of the Supabase organization's team and about 2 emails per hour. To send codes to anyone else (a test inbox, family members), set up custom SMTP (Dashboard → Authentication → Emails → SMTP settings). A code can be requested once per 60 seconds per user and is valid for 1 hour by default.
 

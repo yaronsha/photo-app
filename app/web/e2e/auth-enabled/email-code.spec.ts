@@ -102,13 +102,15 @@ test.describe('email code sign-in', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
-  test('shows a rate-limit message on 429', async ({ page }) => {
+  test('treats the resend limit (429) like any other answer', async ({ page }) => {
+    // Only existing accounts can hit Supabase's per-user 60s resend limit, so
+    // a distinct message would reveal that the account exists.
     await mockBackend(page, { otpStatus: 429 });
     await page.goto('/');
     await page.getByRole('textbox', { name: 'Or get a sign-in code by email' }).fill(EMAIL);
     await page.getByRole('button', { name: 'Email me a code' }).click();
-    await expect(page.getByRole('alert')).toHaveText(/Too many attempts/);
-    await expect(page.getByRole('textbox', { name: 'Sign-in code', exact: true })).toHaveCount(0);
+    await expect(page.getByText('we sent it a sign-in code')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('rejects a wrong or expired code with a generic message', async ({ page }) => {

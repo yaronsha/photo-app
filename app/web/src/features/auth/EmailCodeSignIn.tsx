@@ -33,19 +33,15 @@ export function EmailCodeSignIn() {
     if (!addr) return;
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithOtp({
+    // The result is deliberately ignored. Every outcome, including "no such
+    // user" (422) and the per-user 60-second resend limit (429, which only
+    // existing accounts can hit), moves on to the same code step. Showing
+    // any of them would tell a visitor which addresses have accounts.
+    await supabase.auth.signInWithOtp({
       email: addr,
       options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
     });
     setBusy(false);
-    // Rate limiting is the one failure worth telling the user about, since
-    // retrying right away won't help. Everything else (including "no such
-    // user") moves on to the code step so the form doesn't reveal which
-    // addresses have accounts.
-    if (error && error.status === 429) {
-      setError('Too many attempts. Wait a minute and try again.');
-      return;
-    }
     setEmail(addr);
     setCode('');
     setStep('code');
@@ -107,6 +103,9 @@ export function EmailCodeSignIn() {
       <p className="text-sm text-center">
         If <span className="font-medium">{email}</span> has access, we sent it a sign-in
         code. Enter it below.
+      </p>
+      <p className="text-xs text-center opacity-70">
+        It can take a minute to arrive. A new code can be requested once a minute.
       </p>
       <label className="sr-only" htmlFor="login-code">
         Sign-in code
