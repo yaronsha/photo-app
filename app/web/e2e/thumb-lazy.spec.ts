@@ -38,11 +38,18 @@ test('a big album requests only the thumbs on or near the screen, then more as y
   const first = page.getByRole('listitem', { name: 'Caption of b0' });
   await expect(first.locator('img')).toHaveJSProperty('naturalWidth', 1);
 
-  // Let any eager loads land before counting.
-  await page.waitForTimeout(500);
-  const initial = requested.size;
-  expect(initial).toBeGreaterThan(0);
-  expect(initial).toBeLessThan(60);
+  // Tiles within the viewport plus the 300px lead: exactly those should load.
+  const inRange = await page.getByRole('listitem').evaluateAll(items =>
+    items
+      .filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.bottom >= -300 && r.top <= window.innerHeight + 300;
+      })
+      .map(el => el.getAttribute('aria-label')!.replace('Caption of ', '')),
+  );
+  expect(inRange.length).toBeGreaterThan(0);
+  expect(inRange.length).toBeLessThan(PHOTOS.length);
+  await expect.poll(() => [...requested].sort()).toEqual([...inRange].sort());
   expect(requested.has('b99')).toBe(false);
   await expect(page.getByRole('listitem', { name: 'Caption of b99' }).locator('img')).toHaveCount(0);
 

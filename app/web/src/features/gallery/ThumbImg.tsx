@@ -49,13 +49,19 @@ function ThumbImgInner({
 
   if (!near) {
     return (
-      <div ref={setPlaceholder} {...a11y} className={`bg-surface-container-high ${className}`} />
+      <div
+        ref={setPlaceholder}
+        data-state="pending"
+        {...a11y}
+        className={`bg-surface-container-high ${className}`}
+      />
     );
   }
 
   if (attempt === 2) {
     return (
       <div
+        data-state="failed"
         {...a11y}
         className={`flex items-center justify-center bg-surface-container-high text-outline ${className}`}
       >
