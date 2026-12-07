@@ -36,4 +36,9 @@ describe("albumKind", () => {
     expect(albumKind("2019\u05b8", "1998-01-01", "2024-01-01")).toBe("own");
     expect(albumKind("Trip to\u0301x", null, null)).toBe("google");
   });
+
+  it("matches Python on Unicode digits and a trailing newline", () => {
+    expect(albumKind("Family 19\u0669\u0669", "1998-01-01", "2024-01-01")).toBe("own");
+    expect(albumKind("noa & avi\n", null, null)).toBe("google");
+  });
 });

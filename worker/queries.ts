@@ -13,12 +13,14 @@ export type AlbumKind = "own" | "google" | "people";
 // "Trip toאילת" must not match here when it doesn't match in Python.
 // Python's \w is "str.isalnum() or _", which leaves out combining marks
 // (Hebrew niqqud, accents), so \p{M} is deliberately not in the class.
+// Also like Python: \d is any Unicode digit (\p{Nd}), and $ also matches
+// before one trailing newline.
 const WORD = String.raw`[\p{L}\p{N}_]`;
 const GOOGLE_TITLE = new RegExp(
-  String.raw`^(spotlight on|trip to|weekend in)(?!${WORD})|^\S+ & \S+$`,
+  String.raw`^(spotlight on|trip to|weekend in)(?!${WORD})|^\S+ & \S+\n?$`,
   "iu",
 );
-const YEAR = new RegExp(String.raw`(?<!${WORD})(18|19|20)\d{2}(?!${WORD})`, "u");
+const YEAR = new RegExp(String.raw`(?<!${WORD})(18|19|20)\p{Nd}{2}(?!${WORD})`, "u");
 const PEOPLE_SPAN_YEARS = 3;
 export const COVER_COUNT = 3;
 export const TOP_PEOPLE = 8;
