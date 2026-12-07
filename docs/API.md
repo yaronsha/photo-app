@@ -14,9 +14,9 @@ The API is moving from the Python container into the Cloudflare Worker, one grou
 
 | Endpoint | Served by |
 |---|---|
-| `GET /people`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/albums/{id}/photos`, `GET /photo/{id}/info` | **Worker** |
+| `GET /people`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/albums/{id}/photos`, `GET /photo/{id}/info`, `GET /photo/{id}`, `POST /photo/{id}/hide`, `POST /photo/{id}/unhide` | **Worker** |
 | `GET /thumb/{id}` | Worker (R2 + edge cache), container on an R2 miss |
-| Everything else (`/search`, `/photo/{id}`, hide/unhide, `/api/me`, `/auth/exchange`) | Container |
+| Everything else (`/search`, `/api/me`, `/auth/exchange`) | Container |
 
 ## Endpoints
 
@@ -122,7 +122,7 @@ Returns the 400×400 JPEG thumbnail bytes for `photo_id` (16 hex chars), cached 
 The container endpoint (`app/api/main.py`) is now only that rare fall-through generator. It returns a **302 redirect** to a short-TTL presigned URL: with `STORAGE_BACKEND=r2` the redirect points to R2 directly; with `STORAGE_BACKEND=local` it points to `/local/<key>` served as static files. (When auth is disabled or running purely against the container, this is also the path you get.)
 
 ### `GET /photo/{photo_id}`
-Returns a **302 redirect** to a short-TTL presigned URL for the original file. Media type negotiation happens at the storage layer.
+The original file. **Worker:** streamed from the R2 binding (Content-Type from R2 metadata, else from the extension; `Range` supported; `Cache-Control: private, max-age=3600`, or `private, no-store` for a hidden photo an admin opens). **Container (local dev / fallback):** a **302 redirect** to a 1-hour presigned URL. 404 `Photo not found` for an unknown id or a hidden photo and a non-admin; 404 `Photo bytes not found` when the object is missing.
 
 **Storage-key guard:** `storage_path` must start with `photos/` and contain no `..` segments. Otherwise 403.
 
@@ -140,7 +140,7 @@ Returns the authenticated caller's identity (email, sub, whether auth is enforce
 ### `POST /photo/{photo_id}/hide` and `POST /photo/{photo_id}/unhide`
 **Admin only** (`require_admin`: email in `ADMIN_EMAILS`, else 403). Hides a photo from every non-admin, or makes it visible again. Idempotent. Sets `photos.hidden_at` / `hidden_by` (cleared on unhide). Returns `{"id": "...", "hidden": true}`. 404 if the photo doesn't exist.
 
-For non-admins a hidden photo behaves as if it didn't exist: it's left out of `/search`, and `/photo/{id}/info`, `/photo/{id}` and the container `/thumb/{id}` return 404. Thumbnails: the Worker's `/thumb/*` fast path serves straight from R2 + edge cache without a DB check, so hiding also deletes `thumbs/{id}.jpg` from storage, and the Worker purges its edge-cache entry after a successful hide (`handleHide` in `worker/thumb.ts`). Later requests fall through to the container, which 404s for non-admins. For admins the container returns a hidden photo's thumb bytes directly (`Cache-Control: private, no-store`) and never stores it. Unhide needs nothing: the next request regenerates the thumb. Remaining gap: other edge locations and browsers that already cached the thumb (1-year immutable) keep it until their cache expires.
+For non-admins a hidden photo behaves as if it didn't exist: it's left out of `/search`, and `/photo/{id}/info`, `/photo/{id}` and the container `/thumb/{id}` return 404. Thumbnails: the Worker's `/thumb/*` fast path serves straight from R2 + edge cache without a DB check, so hiding also deletes `thumbs/{id}.jpg` from storage, and the Worker purges its edge-cache entry after a successful hide (`setHidden` in `worker/photos.ts`; `handleHide` in `worker/thumb.ts` on the container fallback). `hidden_at` keeps Python's `isoformat()` shape (`2026-12-07T22:25:40.123000+00:00`), and a second hide keeps the first `hidden_at` / `hidden_by`. Later requests fall through to the container, which 404s for non-admins. For admins the container returns a hidden photo's thumb bytes directly (`Cache-Control: private, no-store`) and never stores it. Unhide needs nothing: the next request regenerates the thumb. Remaining gap: other edge locations and browsers that already cached the thumb (1-year immutable) keep it until their cache expires.
 
 ### `POST /auth/exchange`
 Fallback for cookie-based `<img>` auth (the default flow uses signed-URL redirects and doesn't need this). Validates the bearer in `Authorization: Bearer <jwt>` and returns `{"ok": true, "email": "..."}`. Frontend would set `sb_jwt` httpOnly cookie via this endpoint if it needed cookie-carrying `<img>` requests.

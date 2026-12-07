@@ -1,8 +1,10 @@
 // Worker-side API: the endpoints that have moved out of the Python container.
 //
-// Moved so far (read-only): GET /people, /api/albums, /api/albums/{id},
-// /api/albums/{id}/photos, /photo/{id}/info. Everything else still goes to
-// the container.
+// Moved so far: GET /people, /api/albums, /api/albums/{id},
+// /api/albums/{id}/photos, /photo/{id}/info, GET /photo/{id} (the original,
+// streamed from R2), POST /photo/{id}/hide and /unhide (admin). Everything
+// else (search, /api/me, thumbnails missing from R2) still goes to the
+// container.
 //
 // Safety valves while the port is in progress:
 // - No HYPERDRIVE binding → this handler steps aside (returns null) and the
@@ -15,15 +17,21 @@
 import config from "../config.json";
 import { isAdmin, verifyAuth, type AuthEnv } from "./auth";
 import { dbConfigured, withDb, type Db, type DbEnv } from "./db";
+import { PhotoError, servePhoto, setHidden } from "./photos";
 import { albumPhotos, getAlbum, listAlbums, photoInfo } from "./queries";
 
-export interface ApiEnv extends AuthEnv, DbEnv {}
+export interface ApiEnv extends AuthEnv, DbEnv {
+  /** The photos bucket (originals under photos/, thumbs under thumbs/). */
+  R2_THUMBS?: R2Bucket;
+}
 
 type Forward = (request: Request) => Response | Promise<Response>;
 
 const ALBUM_RE = /^\/api\/albums\/([^/]+)$/;
 const ALBUM_PHOTOS_RE = /^\/api\/albums\/([^/]+)\/photos$/;
 const PHOTO_INFO_RE = /^\/photo\/([^/]+)\/info$/;
+const PHOTO_RE = /^\/photo\/([^/]+)$/;
+const HIDE_RE = /^\/photo\/([^/]+)\/(hide|unhide)$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 class HttpError extends Error {
@@ -67,15 +75,33 @@ function decodeSegment(seg: string): string | null {
   }
 }
 
-type Handler = (db: Db, claims: Record<string, unknown>, env: ApiEnv) => Promise<Response>;
+type Handler = (
+  db: Db,
+  claims: Record<string, unknown>,
+  env: ApiEnv,
+  extra: { ctx: ExecutionContext; request: Request; url: URL },
+) => Promise<Response>;
 // Matched by path alone; called after auth to read and validate the query
 // params (may throw HttpError) and return the DB work, so a bad param never
 // opens a database connection.
 type Route = (url: URL) => Handler;
 
-function matchRoute(request: Request, url: URL): Route | null {
-  if (request.method !== "GET") return null;
+function matchRoute(request: Request, url: URL, env: ApiEnv): Route | null {
   const path = url.pathname;
+
+  if (request.method === "POST") {
+    const h = HIDE_RE.exec(path);
+    if (!h) return null;
+    const photoId = decodeSegment(h[1]);
+    if (photoId === null) return null;
+    const hide = h[2] === "hide";
+    return () => async (db, claims, e, { ctx, url: u }) => {
+      if (!isAdmin(claims, e)) throw new HttpError(403, "admin only");
+      const email = typeof claims.email === "string" ? claims.email : null;
+      return json(await setHidden(db, e.R2_THUMBS, ctx, u.origin, photoId, hide, email));
+    };
+  }
+  if (request.method !== "GET") return null;
 
   if (path === "/api/albums") {
     return () => async (db) => json(await listAlbums(db));
@@ -112,6 +138,14 @@ function matchRoute(request: Request, url: URL): Route | null {
       return json(info);
     };
   }
+  m = PHOTO_RE.exec(path);
+  if (m && env.R2_THUMBS) {
+    const photoId = decodeSegment(m[1]);
+    if (photoId === null) return null;
+    const bucket = env.R2_THUMBS;
+    return () => async (db, claims, e, { request: req }) =>
+      servePhoto(db, bucket, photoId, isAdmin(claims, e), req);
+  }
   return null;
 }
 
@@ -136,7 +170,7 @@ export async function handleApi(
     return json(config.people.map((p) => ({ id: p.id, name: p.name })));
   }
 
-  const route = matchRoute(request, url);
+  const route = matchRoute(request, url, env);
   if (!route) return null;
 
   const auth = await verifyAuth(request, env);
@@ -151,9 +185,11 @@ export async function handleApi(
   }
 
   try {
-    return await runDb((db) => handler(db, auth.claims, env));
+    return await runDb((db) => handler(db, auth.claims, env, { ctx, request, url }));
   } catch (err) {
-    if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
+    if (err instanceof HttpError || err instanceof PhotoError) {
+      return json({ detail: err.detail }, err.status);
+    }
     console.error(
       JSON.stringify({
         msg: "worker api failed, falling back to container",
