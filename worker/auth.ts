@@ -12,7 +12,9 @@
 // - Supabase Auth (SUPABASE_URL set, Access not configured): the existing
 //   bearer / `sb_jwt` cookie path.
 //
-// Either way the verified `email` claim must be in ALLOWED_EMAILS. Keys are
+// Supabase: the verified `email` claim must be in ALLOWED_EMAILS. Access: the
+// Access policy is the allowlist; ALLOWED_EMAILS is enforced too only if set.
+// Keys are
 // always fetched from the *configured* location, never from the token's own
 // `iss`, so an attacker can't point verification at keys they control. With
 // neither provider configured, auth is disabled (local-dev passthrough).

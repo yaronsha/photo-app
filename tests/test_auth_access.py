@@ -1,9 +1,9 @@
 """Cloudflare Access mode for app/api/auth.py.
 
 With ACCESS_TEAM_DOMAIN + ACCESS_AUD set, only the Cf-Access-Jwt-Assertion
-header is accepted (RS256, this app's AUD, this team's issuer), and the email
-ALLOWED_EMAILS only if it is set (a backstop); unset, the Access policy is
-the one email list. `_signing_key` is monkeypatched to the test
+header is accepted (RS256, this app's AUD, this team's issuer) and it must
+carry an email. ALLOWED_EMAILS is enforced only if it is set (a backstop);
+unset, the Access policy is the one email list. `_signing_key` is monkeypatched to the test
 team key so no network call is made; it also records which URL keys were
 requested from, so we can check it's the configured team's certs endpoint.
 """

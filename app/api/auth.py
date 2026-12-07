@@ -6,7 +6,8 @@ it lets through carries a `Cf-Access-Jwt-Assertion` header. We verify only
 that header (RS256 against the team's certs, audience = the app's AUD,
 issuer = the team domain). Supabase tokens are not accepted in this mode, so
 if Access is switched off by mistake everyone is locked out rather than let
-in. The same `ALLOWED_EMAILS` check applies.
+in. The token must carry an email. The Access policy is the allowlist;
+`ALLOWED_EMAILS` is enforced too only if it is set (a backstop).
 
 Auth is **opt-in**: if neither Access nor `SUPABASE_URL`/`SUPABASE_JWKS_URL`
 nor `SUPABASE_JWT_SECRET` is set, `require_auth` is a no-op. This preserves the

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 // - 'access': Cloudflare Access sits in front of the whole site (Google or a
 //   one-time email code on Cloudflare's own page). By the time this app runs
 //   the visitor is already signed in, so there is no login screen here; the
-//   server still checks ALLOWED_EMAILS on every request.
+//   server still verifies Access's signed token on every request.
 // - 'supabase' / 'none': the app's own Supabase login (or none in local dev).
 // - 'unknown': the endpoint isn't there (404: local dev against FastAPI).
 //   Treated like before this endpoint existed: Supabase login if configured.

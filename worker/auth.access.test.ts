@@ -3,9 +3,9 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { authEnabled, authMode, rejectCrossSite, verifyAuth } from "./auth";
 
 // Cloudflare Access mode: the Worker accepts only the Cf-Access-Jwt-Assertion
-// header, signed by the team's keys for this app's AUD, and still checks
-// ALLOWED_EMAILS only if it is set (a backstop); unset, the Access policy is the
-// one email list.
+// header, signed by the team's keys for this app's AUD, carrying an email.
+// ALLOWED_EMAILS is enforced only if it is set (a backstop); unset, the Access
+// policy is the one email list.
 
 const TEAM = "family.cloudflareaccess.com";
 const CERTS_URL = `https://${TEAM}/cdn-cgi/access/certs`;

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 // The server says it uses Cloudflare Access (GET /api/auth-mode). Access has
 // already signed the visitor in on Cloudflare's page, so the app shows no
-// login screen and relies on /api/me (the server's ALLOWED_EMAILS check).
+// login screen and relies on /api/me (the server's check of Access's token).
 
 async function mockApi(page: Page, me: { status: number; body?: unknown }) {
   await page.route('**/api/auth-mode', (r) => r.fulfill({ json: { mode: 'access' } }));

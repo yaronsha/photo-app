@@ -8,7 +8,7 @@ Lock down the API and the web app to the family allowlist.
 
 Cloudflare Access (Zero Trust, free for up to 50 users) puts its own sign-in page in front of the whole Worker: **Google**, or a **one-time PIN** emailed by Cloudflare (no email provider to set up). Only emails on the Access policy get past it.
 
-Two locks, both failing closed:
+Both checks fail closed. The **Access policy** is the lock on *who*; the server check makes sure every request really came through that policy for this app. (If `ALLOWED_EMAILS` is left set, it is a second email lock.)
 
 1. **Access policy.** Anyone not on the list is stopped on Cloudflare's page. Protect both the `workers.dev` address and Preview URLs. If Cloudflare makes previews a separate Access application with its own AUD tag, list both tags in `ACCESS_AUD` (comma-separated); otherwise previews get 401, which is safe but unusable. Check a preview URL once after setup.
 2. **Server check.** The Worker (`worker/auth.ts`) and the API container (`app/api/auth.py`) verify the `Cf-Access-Jwt-Assertion` header on every request: RS256 against `https://<team>/cdn-cgi/access/certs`, audience = the app's AUD tag, issuer = `https://<team>`. The token must carry an `email`. Cloudflare only issues an Access application's token to emails that application's policy allows, so the Access policy is the list of who may sign in. **Every AUD in `ACCESS_AUD` must use that same policy** (a preview app with a looser policy would let its users into prod). `ALLOWED_EMAILS`, if set, is still enforced as a backstop; once Access is on, remove it so the policy is the single list. Supabase tokens are **not** accepted in this mode, and the `CF_Authorization` cookie alone isn't either, so switching Access off by mistake locks everyone out instead of opening the app. Service tokens (no `email`) are refused.
@@ -31,11 +31,11 @@ To add someone: add their email to the "Family" list. To remove someone: take th
 
 ### Test account for end-to-end checks
 
-A Gmail plus-alias (e.g. `<you>+phototest@gmail.com`) on the "Family" list, never in `ADMIN_EMAILS`. Claude signs in with "One-time PIN" and reads the PIN from that alias. Remove the alias from the policy to turn it off.
+A Gmail plus-alias (e.g. `<you>+phototest@gmail.com`) on the "Family" list, never in `ADMIN_EMAILS`. Claude signs in with "One-time PIN" and reads the PIN from that alias. Remove the alias from the "Family" list to turn it off.
 
 ### Rollback
 
-Remove `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` (and the Worker's Access protection) and deploy: the Supabase login below comes back unchanged.
+Copy the current "Family" list into `ALLOWED_EMAILS` (people may have been added only in Cloudflare), remove `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` (and the Worker's Access protection), and deploy: the Supabase login below comes back.
 
 ---
 
