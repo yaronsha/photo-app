@@ -8,7 +8,7 @@ Implementation: `app/indexer/cli.py`
 Each step is independent and idempotent. Track progress via `*_indexed_at` columns.
 
 ```
-0. merge            → storage(photos/{year}/...) + storage(sidecars/{id}.json) (auto-runs scan after)
+0. merge            → storage(photos/{year}/...) + storage(sidecars/{id}.json) (auto-runs scan + thumb after)
 0b. albums          → Takeout album folders (dirs or .zip) → SQLite (albums, photo_albums)
 1. scan             → EXIF → SQLite
 2. google_metadata  → storage(sidecars/{id}.json) → SQLite
@@ -41,7 +41,7 @@ uv run photos-index --step merge \
 - Organize destination by year (from sidecar `photoTakenTime` or "Photos from YYYY" folder)
 - Sidecars copied to `data/sidecars/{photo_id}.json`
 - `--dry-run` previews without copying
-- Auto-runs `scan` after on success
+- Auto-runs `scan` after on success, then `thumb` for the photos it just merged, so new photos never wait for on-demand thumbnails
 
 ### 0b. albums — `app/indexer/albums.py`
 
@@ -121,9 +121,14 @@ Commits SQLite per-row (`vector_indexed_at = now`) — short transaction → cap
 
 ### 7. thumb — `app/indexer/thumb.py`
 
-Pre-generate `thumbs/{photo_id}.jpg` (400×400 JPEG, quality 85) for every indexed photo and write through the storage backend. The API `/thumb/` endpoint has a fallback that generates on demand, but this step warms the cache so the first user request never pays the decode + resize cost.
+Pre-generate `thumbs/{photo_id}.jpg` (400×400 JPEG, quality 85) for every indexed, non-hidden photo and write through the storage backend. The API `/thumb/` endpoint has a fallback that generates on demand (2 at a time), but this step warms the cache so the first user request never pays the decode + resize cost. Album pages with many missing thumbs are slow on first visit without it.
 
 - Skip if `storage.exists("thumbs/{id}.jpg")` unless `--reindex`
+- Hidden photos (`hidden_at` set) are skipped: the Worker serves `thumbs/` from R2 without a DB check, so a stored thumb would leak a hidden photo
+- `merge` runs this step for the photos it just merged
+- `--workers N` (default 4) decodes in parallel threads; progress prints every 500 photos
+- JPEG decodes at reduced scale (`draft`), like the API's on-demand path
+- Backfill prod: run with prod `DATABASE_URL` + `STORAGE_BACKEND=r2` so hidden flags come from prod and only missing thumbs are made
 - Source bytes read via `storage.read_bytes(photo.storage_path)` — works for both local and R2 backends
 - Decode errors → permanent skip; storage write errors → counted as transient (re-run to retry)
 
