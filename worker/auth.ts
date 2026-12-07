@@ -22,6 +22,7 @@ export interface AuthEnv {
   SUPABASE_URL?: string;
   SUPABASE_JWKS_URL?: string;
   ALLOWED_EMAILS?: string;
+  ADMIN_EMAILS?: string;
   /** Cloudflare Access team domain, e.g. "myteam.cloudflareaccess.com". */
   ACCESS_TEAM_DOMAIN?: string;
   /** The Access application's Audience (AUD) tag. Comma-separated if
@@ -97,10 +98,9 @@ function getJwks(url: string): ReturnType<typeof createRemoteJWKSet> {
   return jwks;
 }
 
-function allowedEmails(env: AuthEnv): Set<string> {
-  const raw = env.ALLOWED_EMAILS ?? "";
+function emailSet(raw: string | undefined): Set<string> {
   return new Set(
-    raw
+    (raw ?? "")
       .split(",")
       .map((e) => e.trim().toLowerCase())
       .filter((e) => e.length > 0),
@@ -196,13 +196,22 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   const claims = verified.claims;
 
   // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
-  const allowed = allowedEmails(env);
+  const allowed = emailSet(env.ALLOWED_EMAILS);
   const email = String(claims.email ?? "").toLowerCase();
   if (allowed.size === 0 || !allowed.has(email)) {
     return { ok: false, status: 403, detail: "email not allowed" };
   }
 
   return { ok: true, claims };
+}
+
+/** Same rule as is_admin in app/api/auth.py: with auth disabled (no sign-in
+ *  provider configured, local dev) everyone is admin; otherwise the verified
+ *  email must be in ADMIN_EMAILS, and an empty list means nobody is. */
+export function isAdmin(claims: Record<string, unknown>, env: AuthEnv): boolean {
+  if (!authEnabled(env)) return true;
+  const email = String(claims.email ?? "").toLowerCase();
+  return email.length > 0 && emailSet(env.ADMIN_EMAILS).has(email);
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

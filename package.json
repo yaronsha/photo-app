@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.4",
-    "jose": "6.2.3"
+    "jose": "6.2.3",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260524.1",
+    "@types/pg": "^8.23.1",
     "vitest": "4.1.8",
     "wrangler": "^4.94.0"
   }
