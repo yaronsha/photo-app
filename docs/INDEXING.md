@@ -128,7 +128,8 @@ Pre-generate `thumbs/{photo_id}.jpg` (400×400 JPEG, quality 85) for every index
 - `merge` runs this step for the photos it just merged
 - `--workers N` (default 4) decodes in parallel threads; progress prints every 500 photos
 - JPEG decodes at reduced scale (`draft`), like the API's on-demand path
-- Backfill prod: run with prod `DATABASE_URL` + `STORAGE_BACKEND=r2` so hidden flags come from prod and only missing thumbs are made
+- Each run first deletes any stored thumbs of hidden photos (best-effort, logged), and re-checks `hidden_at` after each write, deleting the thumb if the photo was hidden mid-run
+- **Backfilling prod: you must use the prod `DATABASE_URL` together with `STORAGE_BACKEND=r2`.** A local or stale DB is missing prod's hidden flags, and hidden photos would get public thumbs. The step refuses to run with `r2` + SQLite
 - Source bytes read via `storage.read_bytes(photo.storage_path)` — works for both local and R2 backends
 - Decode errors → permanent skip; storage write errors → counted as transient (re-run to retry)
 

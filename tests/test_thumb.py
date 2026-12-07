@@ -102,3 +102,58 @@ def test_merge_makes_thumbs_for_new_photos(tmp_env, tmp_path, monkeypatch):
 
     thumbs = list((tmp_env["data_dir"] / "thumbs").glob("*.jpg"))
     assert len(thumbs) == 1
+
+
+def test_photo_hidden_during_run_loses_its_thumb(tmp_env, monkeypatch):
+    from app.indexer import thumb as thumb_mod
+    from app.storage import get_storage
+
+    pid = "3" * 16
+    _seed(tmp_env, pid)
+    storage = get_storage()
+    real_write = storage.write_bytes
+
+    def write_then_hide(key, data, content_type=None):
+        real_write(key, data, content_type)
+        with get_session() as s:
+            s.get(Photo, pid).hidden_at = datetime.now(timezone.utc).isoformat()
+            s.commit()
+
+    monkeypatch.setattr(storage, "write_bytes", write_then_hide)
+    assert thumb_mod.run_thumb(workers=1) == 0
+    assert not _thumb(tmp_env, pid).exists()
+
+
+def test_stored_thumbs_of_hidden_photos_are_swept(tmp_env):
+    from app.indexer.thumb import run_thumb
+
+    pid = "4" * 16
+    _seed(tmp_env, pid, hidden=True)
+    _thumb(tmp_env, pid).parent.mkdir(parents=True, exist_ok=True)
+    _thumb(tmp_env, pid).write_bytes(b"old-thumb")
+    run_thumb()
+    assert not _thumb(tmp_env, pid).exists()
+
+
+def test_refuses_r2_storage_with_sqlite_db(tmp_env, monkeypatch):
+    import pytest
+
+    from app.indexer import thumb as thumb_mod
+    from app.storage.r2 import R2Storage
+
+    init_schema()
+    fake_r2 = R2Storage.__new__(R2Storage)
+    monkeypatch.setattr(thumb_mod, "get_storage", lambda: fake_r2)
+    with pytest.raises(RuntimeError, match="prod DATABASE_URL"):
+        thumb_mod.run_thumb()
+
+
+def test_local_write_leaves_no_temp_files(tmp_env):
+    from app.storage import get_storage
+
+    storage = get_storage()
+    storage.write_bytes("thumbs/x.jpg", b"one")
+    storage.write_bytes("thumbs/x.jpg", b"two")
+    folder = tmp_env["data_dir"] / "thumbs"
+    assert (folder / "x.jpg").read_bytes() == b"two"
+    assert [p.name for p in folder.iterdir()] == ["x.jpg"]
