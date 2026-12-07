@@ -64,7 +64,7 @@ def _normalize(value):
 
 @pytest.fixture()
 def parity_session(postgres_url, monkeypatch):
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import create_engine, inspect, text
     from sqlalchemy.orm import Session
 
     from app.db.orm import Base
@@ -73,8 +73,21 @@ def parity_session(postgres_url, monkeypatch):
     with engine.connect() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         conn.commit()
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    # An empty database (CI's Docker one): make the tables and drop them
+    # after. A database that already has the schema (e.g. Alembic-migrated):
+    # leave the tables and only empty them, so alembic_version stays true.
+    created = not inspect(engine).has_table("albums")
+    if created:
+        Base.metadata.create_all(engine)
+
+    def _truncate():
+        with engine.connect() as conn:
+            conn.execute(text(
+                "TRUNCATE photo_albums, albums, photo_people, people, embeddings, photos CASCADE"
+            ))
+            conn.commit()
+
+    _truncate()
     with engine.connect() as conn:
         conn.exec_driver_sql((FIXTURE_DIR / "seed.sql").read_text(encoding="utf-8"))
         conn.commit()
@@ -93,7 +106,10 @@ def parity_session(postgres_url, monkeypatch):
     monkeypatch.setattr(main_mod, "get_session", _get_session)
     yield session
     session.close()
-    Base.metadata.drop_all(engine)
+    if created:
+        Base.metadata.drop_all(engine)
+    else:
+        _truncate()
     engine.dispose()
 
 

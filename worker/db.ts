@@ -7,6 +7,10 @@
 //
 // One client per request, closed after the response (Cloudflare's Hyperdrive
 // guidance: never share a client across requests).
+//
+// The Hyperdrive config must be created with query caching OFF
+// (`--caching-disabled`): hide/unhide still write through the container, and
+// a cached read would show a just-hidden photo again (docs/DEVELOPMENT.md).
 import { Client } from "pg";
 
 export interface DbEnv {
@@ -17,6 +21,9 @@ export interface DbEnv {
 export interface Db {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
 }
+
+export const CONNECT_TIMEOUT_MS = 3000;
+export const QUERY_TIMEOUT_MS = 5000;
 
 export function dbConfigured(env: DbEnv): boolean {
   return Boolean(env.HYPERDRIVE?.connectionString);
@@ -30,7 +37,13 @@ export async function withDb<T>(
 ): Promise<T> {
   const connectionString = env.HYPERDRIVE?.connectionString;
   if (!connectionString) throw new Error("HYPERDRIVE binding is not configured");
-  const client = new Client({ connectionString });
+  // pg's defaults wait forever. A stalled connect or query must become an
+  // error, so handleApi falls back to the container instead of hanging.
+  const client = new Client({
+    connectionString,
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    query_timeout: QUERY_TIMEOUT_MS,
+  });
   await client.connect();
   const db: Db = {
     async query<R>(text: string, params: unknown[] = []) {

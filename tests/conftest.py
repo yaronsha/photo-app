@@ -147,7 +147,10 @@ def _postgres_is_ready(url: str) -> bool:
 @pytest.fixture(scope="session")
 def postgres_url(request):
     # TEST_POSTGRES_URL points the integration tests at an already-running
-    # Postgres + pgvector (e.g. a local one) instead of starting Docker.
+    # Postgres + pgvector (e.g. a local one) instead of starting Docker. It
+    # must be an EMPTY database, like the Docker one: pg_engine creates and
+    # drops photos/embeddings itself, and DROP TABLE photos fails if an
+    # Alembic-migrated schema has other tables pointing at it.
     override = os.environ.get("TEST_POSTGRES_URL")
     if override:
         return override

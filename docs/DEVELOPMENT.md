@@ -89,9 +89,11 @@ scratch database with the app schema; it seeds
 `tests/fixtures/worker_parity/seed.sql` and must reproduce `expected.json`,
 the same golden file `tests/test_worker_parity.py` checks on the Python side:
 ```bash
+# Worker side: a migrated database
 DATABASE_URL_DIRECT=postgresql+psycopg://test:test@localhost:5433/photos_test uv run alembic upgrade head
 TEST_POSTGRES_URL=postgresql+psycopg://test:test@localhost:5433/photos_test npm test
-TEST_POSTGRES_URL=postgresql+psycopg://test:test@localhost:5433/photos_test uv run pytest -m requires_postgres
+# Python side: a separate, empty database (with the vector extension available)
+TEST_POSTGRES_URL=postgresql+psycopg://test:test@localhost:5433/photos_pytest uv run pytest -m requires_postgres
 ```
 After an intended change to one of the ported queries, regenerate the golden
 file with `UPDATE_WORKER_PARITY=1` on the pytest run, then make the Worker test
@@ -233,8 +235,8 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `DATABASE_URL` | SQLite path | Postgres URL for app connections (pooler-safe) |
 | `DATABASE_URL_DIRECT` | — | Direct Postgres URL for Alembic migrations (bypasses PgBouncer). Also a Workers Builds build secret: `scripts/deploy.sh` migrates prod with it before every deploy |
 | `OPENAI_API_KEY` | — | Required for caption + embed steps |
-| `HYPERDRIVE` (Worker binding) | — | Worker only: Hyperdrive config to the Supabase database. Turns on the Worker-side API ([API.md](API.md#where-each-endpoint-runs-javascript-port-in-progress)); unset = every API call goes to the container |
-| `TEST_POSTGRES_URL` | — | Tests only: an already-running Postgres + pgvector for `requires_postgres` tests and the Worker parity test, instead of starting Docker |
+| `HYPERDRIVE` (Worker binding) | — | Worker only: Hyperdrive config to the Supabase database. Turns on the Worker-side API ([API.md](API.md#where-each-endpoint-runs-javascript-port-in-progress)); unset = every API call goes to the container. **Create it with caching off** (`wrangler hyperdrive create <name> --connection-string=<direct URL> --caching-disabled`): hide/unhide write through the container, and a cached read would show a just-hidden photo again for up to a minute |
+| `TEST_POSTGRES_URL` | — | Tests only: an already-running Postgres + pgvector instead of starting Docker. For pytest it must be an **empty** database (the fixtures create and drop their own tables); the Worker parity test wants an Alembic-migrated one. Use two scratch databases |
 | `SUPABASE_URL` | — | Backend: Supabase project URL (e.g. `https://<ref>.supabase.co`). Used to derive the JWKS endpoint for ES256/RS256 verification — how current Supabase projects sign tokens. **Setting this (or `SUPABASE_JWKS_URL`) enforces auth.** |
 | `SUPABASE_JWKS_URL` | derived from `SUPABASE_URL` | Backend: explicit JWKS endpoint override. Rarely needed |
 | `SUPABASE_JWT_SECRET` | — | Backend: HS256 shared-secret verify key, for legacy/migrated projects that still sign with HS256. **Also enforces auth when set.** Unset *and* no `SUPABASE_URL` = local-dev rollback path (all endpoints open) |
