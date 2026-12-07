@@ -15,8 +15,8 @@ import { useMe } from './api/queries';
 type Authz = 'na' | 'checking' | 'allowed' | 'denied';
 
 /** Verify the signed-in account is authorized (server-side allowlist) before
- *  rendering the app. `/api/me` returns 200 when allowed, 403 when the email
- *  is not in ALLOWED_EMAILS. Transient failures (network/5xx) don't lock a
+ *  rendering the app. `/api/me` returns 200 when allowed, 403 when the
+ *  server refuses the email. Transient failures (network/5xx) don't lock a
  *  legit user out — only an explicit 403 denies. The same query also gives
  *  the admin flag, so the app makes one /api/me call per signed-in user. */
 function useAuthorization(userId: string | undefined): { authz: Authz; isAdmin: boolean } {
@@ -64,7 +64,7 @@ function SignInAgain() {
 
 /** Cloudflare Access is in front of the site, so whoever sees this page has
  *  already signed in with Google or an email code. /api/me still decides:
- *  the server checks ALLOWED_EMAILS on every request. */
+ *  the server verifies the Access token (team, AUD, email) on every request. */
 function AccessApp() {
   const me = useMe('access', true);
   if (me.isPending) return <FullScreenMessage text="Loading…" />;
