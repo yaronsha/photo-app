@@ -1,13 +1,61 @@
-// JWT verification + email allowlist for Supabase-issued tokens.
-// Verifies strictly against the *configured* SUPABASE_URL — never the token's
-// own `iss` claim — so an attacker can't redirect verification to a JWKS they
-// control. Auth is disabled when SUPABASE_URL is unset (local-dev passthrough).
+// JWT verification + email allowlist.
+//
+// Two sign-in providers, picked strictly from configuration:
+//
+// - Cloudflare Access (ACCESS_TEAM_DOMAIN + ACCESS_AUD set). Access sits in
+//   front of the Worker and handles Google and one-time email codes; each
+//   request it lets through carries a `Cf-Access-Jwt-Assertion` header signed
+//   by the team's keys. We verify that header (RS256, audience = this app's
+//   AUD, issuer = the team domain). Supabase tokens are NOT accepted in this
+//   mode, so turning Access off by mistake locks everyone out instead of
+//   opening the app.
+// - Supabase Auth (SUPABASE_URL set, Access not configured): the existing
+//   bearer / `sb_jwt` cookie path.
+//
+// Either way the verified `email` claim must be in ALLOWED_EMAILS. Keys are
+// always fetched from the *configured* location, never from the token's own
+// `iss`, so an attacker can't point verification at keys they control. With
+// neither provider configured, auth is disabled (local-dev passthrough).
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 
 export interface AuthEnv {
   SUPABASE_URL?: string;
   SUPABASE_JWKS_URL?: string;
   ALLOWED_EMAILS?: string;
+  /** Cloudflare Access team domain, e.g. "myteam.cloudflareaccess.com". */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** The Access application's Audience (AUD) tag. */
+  ACCESS_AUD?: string;
+}
+
+export type AuthMode = "access" | "supabase" | "none";
+
+interface AccessConfig {
+  issuer: string;
+  certsUrl: string;
+  aud: string;
+}
+
+function accessConfig(env: AuthEnv): AccessConfig | null {
+  const team = (env.ACCESS_TEAM_DOMAIN ?? "")
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  const aud = (env.ACCESS_AUD ?? "").trim();
+  if (!team || !aud) return null;
+  return { issuer: `https://${team}`, certsUrl: `https://${team}/cdn-cgi/access/certs`, aud };
+}
+
+/** Which sign-in provider this deployment enforces. Access wins when set. */
+export function authMode(env: AuthEnv): AuthMode {
+  if (accessConfig(env)) return "access";
+  if (jwksUrl(env)) return "supabase";
+  return "none";
+}
+
+/** False only for local dev with no provider configured (everything open). */
+export function authEnabled(env: AuthEnv): boolean {
+  return authMode(env) !== "none";
 }
 
 export type AuthResult =
@@ -61,27 +109,18 @@ function extractToken(request: Request): string | null {
   return getCookie(request, "sb_jwt");
 }
 
-// Returns { ok: true, claims } or { ok: false, status, detail }.
-// 401 = missing/invalid/expired token. 403 = valid token, email not allowlisted.
-export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthResult> {
-  const url = jwksUrl(env);
-  if (!url) {
-    // Auth disabled (no configured trust material) — local-dev passthrough.
-    return { ok: true, claims: {} };
-  }
+type VerifyResult =
+  | { ok: true; claims: Record<string, unknown> }
+  | { ok: false; status: 401; detail: string };
 
-  const token = extractToken(request);
-  if (!token) {
-    return { ok: false, status: 401, detail: "missing bearer token" };
-  }
-
-  let claims: Record<string, unknown>;
+async function verifyToken(
+  token: string,
+  keysUrl: string,
+  options: { audience: string; issuer?: string; algorithms: string[] },
+): Promise<VerifyResult> {
   try {
-    const { payload } = await jwtVerify(token, getJwks(url), {
-      audience: "authenticated",
-      algorithms: ["ES256", "RS256"],
-    });
-    claims = payload as Record<string, unknown>;
+    const { payload } = await jwtVerify(token, getJwks(keysUrl), options);
+    return { ok: true, claims: payload as Record<string, unknown> };
   } catch (err) {
     if (err instanceof errors.JWTExpired) {
       return { ok: false, status: 401, detail: "token expired" };
@@ -91,6 +130,45 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
     }
     return { ok: false, status: 401, detail: "could not fetch signing key" };
   }
+}
+
+// Returns { ok: true, claims } or { ok: false, status, detail }.
+// 401 = missing/invalid/expired token. 403 = valid token, email not allowlisted.
+export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthResult> {
+  const access = accessConfig(env);
+  let verified: VerifyResult;
+
+  if (access) {
+    // Only the header Access adds. Not the CF_Authorization cookie (the
+    // header is what Access itself vouches for on this request) and never
+    // a Supabase token.
+    const token = request.headers.get("Cf-Access-Jwt-Assertion");
+    if (!token) {
+      return { ok: false, status: 401, detail: "missing Access token" };
+    }
+    verified = await verifyToken(token, access.certsUrl, {
+      audience: access.aud,
+      issuer: access.issuer,
+      algorithms: ["RS256"],
+    });
+  } else {
+    const url = jwksUrl(env);
+    if (!url) {
+      // Auth disabled (no configured trust material) — local-dev passthrough.
+      return { ok: true, claims: {} };
+    }
+    const token = extractToken(request);
+    if (!token) {
+      return { ok: false, status: 401, detail: "missing bearer token" };
+    }
+    verified = await verifyToken(token, url, {
+      audience: "authenticated",
+      algorithms: ["ES256", "RS256"],
+    });
+  }
+
+  if (!verified.ok) return verified;
+  const claims = verified.claims;
 
   // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
   const allowed = allowedEmails(env);

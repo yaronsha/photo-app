@@ -1,5 +1,6 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import { handleHide, handleThumb } from "./thumb";
+import { authMode } from "./auth";
 
 // Secrets to bridge from Worker env into the container sandbox.
 // The container only sees Dockerfile ENV + this.envVars — Worker secrets are not
@@ -11,6 +12,8 @@ const CONTAINER_ENV_KEYS = [
   "R2_SECRET_ACCESS_KEY",
   "R2_BUCKET",
   "SUPABASE_URL",
+  "ACCESS_TEAM_DOMAIN",
+  "ACCESS_AUD",
   "ALLOWED_EMAILS",
   "ADMIN_EMAILS",
   "OPENAI_API_KEY",
@@ -38,6 +41,15 @@ export class ApiContainer extends Container {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/auth-mode") {
+      // Tells the web app which sign-in to use, so it can switch to Cloudflare
+      // Access without a rebuild. Says nothing secret; under Access it is
+      // behind the sign-in like everything else.
+      return Response.json(
+        { mode: authMode(env) },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
     if (url.pathname.startsWith("/thumb/")) {
       return handleThumb(request, env, ctx, (req) =>
         getContainer(env.API_CONTAINER, "api").fetch(req),

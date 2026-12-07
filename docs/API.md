@@ -112,6 +112,10 @@ Returns a **302 redirect** to a short-TTL presigned URL for the original file. M
 
 **Storage-key guard:** `storage_path` must start with `photos/` and contain no `..` segments. Otherwise 403.
 
+### `GET /api/auth-mode`
+
+Answered by the Worker (no container). `{"mode": "access" | "supabase" | "none"}`: which sign-in the server enforces, so the web app knows whether to show its own login screen. No auth needed (under Cloudflare Access it is behind Access like everything else). Not served by FastAPI in local dev; the web app then falls back to its Supabase/none behavior.
+
 ### `GET /api/me`
 Returns the authenticated caller's identity (email, sub, whether auth is enforced, whether they're an admin). Useful for frontend sanity check. The UI uses `is_admin` to show hide controls; the server re-checks on every admin call.
 
@@ -159,7 +163,9 @@ albums: [{id, title}]   (only albums that have a visible photo)
 
 ## Auth
 
-JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/api/albums*`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
+**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access signs people in (Google or emailed one-time PIN) in front of the whole site. Every data endpoint then requires a valid `Cf-Access-Jwt-Assertion` header (RS256, this app's AUD, this team's issuer) whose `email` is in `ALLOWED_EMAILS`. Supabase tokens are refused in this mode.
+
+Otherwise, JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/api/albums*`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
 
 Tokens are verified by algorithm: **ES256/RS256** (current Supabase default) against the project's JWKS public keys, derived from `SUPABASE_URL`; **HS256** (legacy) against the `SUPABASE_JWT_SECRET` shared secret. Only configured trust material is honored, so the two paths can't be confused.
 

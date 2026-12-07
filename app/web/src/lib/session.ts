@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, isAuthEnabled } from './supabase';
+import { ACCESS_LOGOUT_URL, isAccessMode } from './authMode';
 
 export interface SessionState {
   session: Session | null;
@@ -67,6 +68,12 @@ export function useSession(): SessionState {
 }
 
 export async function signOut(): Promise<void> {
+  if (isAccessMode()) {
+    // Ends the Cloudflare Access session; the next visit shows its sign-in.
+    writeAuthCookie(null);
+    window.location.assign(ACCESS_LOGOUT_URL);
+    return;
+  }
   if (!supabase) return;
   writeAuthCookie(null);
   await supabase.auth.signOut();

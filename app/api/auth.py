@@ -1,7 +1,15 @@
 """JWT verification + email allowlist for Supabase-issued tokens.
 
-Auth is **opt-in**: if neither `SUPABASE_URL`/`SUPABASE_JWKS_URL` nor
-`SUPABASE_JWT_SECRET` is set, `require_auth` is a no-op. This preserves the
+**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access
+sits in front of the Worker (Google + one-time email codes) and every request
+it lets through carries a `Cf-Access-Jwt-Assertion` header. We verify only
+that header (RS256 against the team's certs, audience = the app's AUD,
+issuer = the team domain). Supabase tokens are not accepted in this mode, so
+if Access is switched off by mistake everyone is locked out rather than let
+in. The same `ALLOWED_EMAILS` check applies.
+
+Auth is **opt-in**: if neither Access nor `SUPABASE_URL`/`SUPABASE_JWKS_URL`
+nor `SUPABASE_JWT_SECRET` is set, `require_auth` is a no-op. This preserves the
 "run locally with env vars only" rollback path (see
 docs/migration/README.md "Critical invariant").
 
@@ -61,8 +69,23 @@ def _jwks_url() -> str | None:
     return None
 
 
+def _access_config() -> tuple[str, str] | None:
+    """(team domain, AUD) when Cloudflare Access is configured, else None.
+
+    The team domain may be written bare or as a URL.
+    """
+    team = os.environ.get("ACCESS_TEAM_DOMAIN", "").strip()
+    team = team.removeprefix("https://").removeprefix("http://").rstrip("/")
+    aud = os.environ.get("ACCESS_AUD", "").strip()
+    if team and aud:
+        return team, aud
+    return None
+
+
 def _auth_enabled() -> bool:
-    return bool(_jwks_url() or os.environ.get("SUPABASE_JWT_SECRET"))
+    return bool(
+        _access_config() or _jwks_url() or os.environ.get("SUPABASE_JWT_SECRET")
+    )
 
 
 def _allowed_emails() -> set[str]:
@@ -90,6 +113,20 @@ def _signing_key(token: str, jwks_url: str):
     return client.get_signing_key_from_jwt(token).key
 
 
+def _decode_access(token: str, team: str, aud: str) -> dict:
+    """Verify a Cloudflare Access token against the configured team's keys."""
+    certs_url = f"https://{team}/cdn-cgi/access/certs"
+    key = _signing_key(token, certs_url)
+    return jwt.decode(
+        token,
+        key,
+        algorithms=["RS256"],
+        audience=aud,
+        issuer=f"https://{team}",
+        options={"require": ["exp", "iss", "aud"]},
+    )
+
+
 def _decode(token: str) -> dict:
     """Verify `token` and return its claims, or raise jwt.PyJWTError."""
     try:
@@ -114,12 +151,19 @@ def require_auth(request: Request) -> dict:
     if not _auth_enabled():
         return {}
 
-    token = _extract_token(request)
-    if not token:
-        raise HTTPException(status_code=401, detail="missing bearer token")
+    access = _access_config()
+    if access:
+        # Only the header Access adds; never a Supabase bearer or cookie.
+        token = request.headers.get("Cf-Access-Jwt-Assertion")
+        if not token:
+            raise HTTPException(status_code=401, detail="missing Access token")
+    else:
+        token = _extract_token(request)
+        if not token:
+            raise HTTPException(status_code=401, detail="missing bearer token")
 
     try:
-        claims = _decode(token)
+        claims = _decode_access(token, *access) if access else _decode(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="token expired")
     except jwt.PyJWKClientConnectionError as exc:
