@@ -195,9 +195,23 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   if (!verified.ok) return verified;
   const claims = verified.claims;
 
-  // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
-  const allowed = emailSet(env.ALLOWED_EMAILS);
   const email = String(claims.email ?? "").toLowerCase();
+
+  if (access && access !== "partial") {
+    // The Access policy is the one list of who may sign in: Cloudflare only
+    // issues a token for this app's AUD to emails the policy allows, and the
+    // signature, AUD and issuer were checked above. ALLOWED_EMAILS is not
+    // consulted here. A token must still name a person (service tokens have
+    // no email).
+    if (!email) {
+      return { ok: false, status: 403, detail: "email not allowed" };
+    }
+    return { ok: true, claims };
+  }
+
+  // Supabase: any Google account can get a token, so ALLOWED_EMAILS is the
+  // gate. Fail closed: an empty allowlist denies everyone.
+  const allowed = emailSet(env.ALLOWED_EMAILS);
   if (allowed.size === 0 || !allowed.has(email)) {
     return { ok: false, status: 403, detail: "email not allowed" };
   }

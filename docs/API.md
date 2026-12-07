@@ -177,7 +177,7 @@ albums: [{id, title}]   (only albums that have a visible photo)
 
 ## Auth
 
-**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access signs people in (Google or emailed one-time PIN) in front of the whole site. Every data endpoint then requires a valid `Cf-Access-Jwt-Assertion` header (RS256, this app's AUD, this team's issuer) whose `email` is in `ALLOWED_EMAILS`. Supabase tokens are refused in this mode. With only one of the two Access values set, or `REQUIRE_AUTH=true` and no provider, every request gets 500 `auth misconfigured`. The Worker refuses state-changing requests (POST/PUT/PATCH/DELETE) from another origin with 403.
+**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access signs people in (Google or emailed one-time PIN) in front of the whole site. Every data endpoint then requires a valid `Cf-Access-Jwt-Assertion` header (RS256, this app's AUD, this team's issuer) that carries an `email`. The Access policy is the one allowlist; `ALLOWED_EMAILS` is not consulted in this mode. Supabase tokens are refused in this mode. With only one of the two Access values set, or `REQUIRE_AUTH=true` and no provider, every request gets 500 `auth misconfigured`. The Worker refuses state-changing requests (POST/PUT/PATCH/DELETE) from another origin with 403.
 
 Otherwise, JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/api/albums*`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
 

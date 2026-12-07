@@ -4,7 +4,8 @@ import { authEnabled, authMode, rejectCrossSite, verifyAuth } from "./auth";
 
 // Cloudflare Access mode: the Worker accepts only the Cf-Access-Jwt-Assertion
 // header, signed by the team's keys for this app's AUD, and still checks
-// ALLOWED_EMAILS.
+// that's all: the Access policy is the one email list (ALLOWED_EMAILS is not
+// consulted in this mode).
 
 const TEAM = "family.cloudflareaccess.com";
 const CERTS_URL = `https://${TEAM}/cdn-cgi/access/certs`;
@@ -95,10 +96,11 @@ describe("verifyAuth with Cloudflare Access", () => {
     expect(res.ok).toBe(true);
   });
 
-  it("returns 403 for a valid Access token whose email is not allowed", async () => {
-    const token = await accessToken({ email: "stranger@example.com" });
+  it("doesn't consult ALLOWED_EMAILS: the Access policy is the one list", async () => {
+    // Cloudflare only issues this app's token to emails its policy allows.
+    const token = await accessToken({ email: "added-in-dashboard@example.com" });
     const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
-    expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
+    expect(res.ok).toBe(true);
   });
 
   it("returns 403 for a service token (no email claim)", async () => {
@@ -112,11 +114,17 @@ describe("verifyAuth with Cloudflare Access", () => {
     expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
 
-  it("fails closed with an empty allowlist", async () => {
+  it("works with ALLOWED_EMAILS unset", async () => {
     const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": await accessToken() }), {
-      ...env,
-      ALLOWED_EMAILS: "",
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
     });
+    expect(res.ok).toBe(true);
+  });
+
+  it("still refuses a token with an empty email", async () => {
+    const token = await accessToken({ email: "" });
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
     expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
 

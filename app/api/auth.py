@@ -206,8 +206,18 @@ def require_auth(request: Request) -> dict:
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail=f"invalid token: {exc}")
 
-    allowed = _allowed_emails()
     email = (claims.get("email") or "").lower()
+
+    if access:
+        # The Access policy is the one list of who may sign in: Cloudflare
+        # only issues a token for this app's AUD to emails the policy allows,
+        # and signature, AUD and issuer were verified above. ALLOWED_EMAILS
+        # is not consulted. Service tokens (no email) are still refused.
+        if not email:
+            raise HTTPException(status_code=403, detail="email not allowed")
+        return claims
+
+    allowed = _allowed_emails()
     # Fail closed: with auth enabled, an empty allowlist denies everyone
     # rather than admitting any validly-signed token (a forgotten
     # ALLOWED_EMAILS must not silently expose the library).

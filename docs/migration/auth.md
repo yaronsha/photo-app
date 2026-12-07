@@ -11,9 +11,9 @@ Cloudflare Access (Zero Trust, free for up to 50 users) puts its own sign-in pag
 Two locks, both failing closed:
 
 1. **Access policy.** Anyone not on the list is stopped on Cloudflare's page. Protect both the `workers.dev` address and Preview URLs. If Cloudflare makes previews a separate Access application with its own AUD tag, list both tags in `ACCESS_AUD` (comma-separated); otherwise previews get 401, which is safe but unusable. Check a preview URL once after setup.
-2. **Server check.** The Worker (`worker/auth.ts`) and the API container (`app/api/auth.py`) verify the `Cf-Access-Jwt-Assertion` header on every request: RS256 against `https://<team>/cdn-cgi/access/certs`, audience = the app's AUD tag, issuer = `https://<team>`. Then the `email` claim must be in `ALLOWED_EMAILS`. Supabase tokens are **not** accepted in this mode, and the `CF_Authorization` cookie alone isn't either, so switching Access off by mistake locks everyone out instead of opening the app. Service tokens (no `email`) are refused.
+2. **Server check.** The Worker (`worker/auth.ts`) and the API container (`app/api/auth.py`) verify the `Cf-Access-Jwt-Assertion` header on every request: RS256 against `https://<team>/cdn-cgi/access/certs`, audience = the app's AUD tag, issuer = `https://<team>`. The token must carry an `email`. `ALLOWED_EMAILS` is **not** consulted: Cloudflare only issues a token for this app's AUD to emails its policy allows, so the Access policy is the single list of who may sign in. Supabase tokens are **not** accepted in this mode, and the `CF_Authorization` cookie alone isn't either, so switching Access off by mistake locks everyone out instead of opening the app. Service tokens (no `email`) are refused.
 
-Keep the Access policy and `ALLOWED_EMAILS` in step: a person must be on both.
+**One list.** Keep the allowed emails in a Zero Trust email list (Zero Trust → Reusable components → Lists, e.g. "Family"; paste or upload a CSV) and have the Worker's Access policy allow "Emails in list: Family". That list is the one place to view and edit who can sign in; changes apply at once, no deploy. `ADMIN_EMAILS` (who can hide photos) stays in `wrangler.jsonc`.
 
 **Never open by mistake.** Only one of `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` set counts as misconfigured: every request gets 500 `auth misconfigured`, with no fallback to Supabase or to open. `REQUIRE_AUTH=true` (set in `wrangler.jsonc`) does the same when no provider is configured at all, so a deployed Worker can't run open. `/api/auth-mode` then says `misconfigured` and the app shows "Sign in again".
 
@@ -24,14 +24,14 @@ The web app asks `GET /api/auth-mode` (answered by the Worker) which sign-in is 
 ### Setup (dashboard, once)
 
 1. **Zero Trust → Settings → Authentication → Login methods:** make sure **One-time PIN** is there. Add **Google**: paste a Google OAuth client ID and secret (the existing Supabase client works); in Google Cloud Console add `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback` to its Authorized redirect URIs.
-2. **Workers & Pages → photo-app → Access tab → Protect this Worker behind Access → All traffic.** Then edit the application in Zero Trust: policy Action *Allow*, Include *Emails* = the same addresses as `ALLOWED_EMAILS`; both login methods on; session duration e.g. 1 month. Under **Advanced settings → Cookie settings** set **SameSite = Lax** and turn on **HttpOnly** ([docs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/)). Protect Preview URLs too.
+2. **Workers & Pages → photo-app → Access tab → Protect this Worker behind Access → All traffic.** Choose a policy for specific email addresses if the dialog offers one; otherwise pick *Cloudflare account* for now (only you) and edit the policy in Zero Trust to Action *Allow*, Include *Emails in list* = your "Family" list. Don't put full addresses into *Email domain* rules: those expect a domain. In the application: both login methods on; session duration e.g. 1 month. Under **Advanced settings → Cookie settings** set **SameSite = Lax** and turn on **HttpOnly** ([docs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/)). Protect Preview URLs too.
 3. Copy the application's **Audience (AUD) tag** (and the preview application's, if it has its own) and the **team domain** (`<team>.cloudflareaccess.com`, under Zero Trust → Settings) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc` vars, and deploy. From that deploy on, only Access sign-ins work.
 
-To add someone: add their email to the Access policy and to `ALLOWED_EMAILS`. To remove someone: take them off both and revoke their session under Zero Trust → Access → Users.
+To add someone: add their email to the "Family" list. To remove someone: take them off the list and revoke their session under Zero Trust → Access → Users.
 
 ### Test account for end-to-end checks
 
-A Gmail plus-alias (e.g. `<you>+phototest@gmail.com`) on the Access policy and in `ALLOWED_EMAILS`, never in `ADMIN_EMAILS`. Claude signs in with "One-time PIN" and reads the PIN from that alias. Remove the alias from the policy to turn it off.
+A Gmail plus-alias (e.g. `<you>+phototest@gmail.com`) on the "Family" list, never in `ADMIN_EMAILS`. Claude signs in with "One-time PIN" and reads the PIN from that alias. Remove the alias from the policy to turn it off.
 
 ### Rollback
 
