@@ -1,12 +1,16 @@
+import asyncio
 import io
 import logging
 import re
 import os
+import weakref
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import anyio
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from sqlalchemy import select
@@ -196,9 +200,16 @@ def album_photos_endpoint(
 
 
 @app.get("/thumb/{photo_id}")
-def thumb(photo_id: str, claims: dict = Depends(require_auth)):
-    with get_session() as session:
-        db_photo = session.get(Photo, photo_id)
+async def thumb(photo_id: str, claims: dict = Depends(require_auth)):
+    # Async on purpose: a page of photos without stored thumbs (e.g. an album
+    # page) sends dozens of these at once. Waiting for a decode slot must not
+    # hold a threadpool thread, or /search and the rest of the API stall
+    # behind the queue. Blocking calls run in the threadpool one at a time.
+    def _lookup():
+        with get_session() as session:
+            return session.get(Photo, photo_id)
+
+    db_photo = await run_in_threadpool(_lookup)
 
     if db_photo is None or not _can_see(db_photo, claims):
         raise HTTPException(status_code=404, detail="Photo not found")
@@ -206,12 +217,16 @@ def thumb(photo_id: str, claims: dict = Depends(require_auth)):
     _check_key(db_photo.storage_path)
     storage = get_storage()
     thumb_key = f"thumbs/{photo_id}.jpg"
+    src_key = db_photo.storage_path
 
     if db_photo.hidden_at is not None:
         # Admin viewing a hidden photo. Never write its thumb to storage:
         # the Worker serves thumbs/ straight from R2 to any allowed user.
         try:
-            thumb_bytes = _make_thumb(storage.read_bytes(db_photo.storage_path))
+            thumb_bytes = await anyio.to_thread.run_sync(
+                lambda: _make_thumb(storage.read_bytes(src_key)),
+                limiter=_thumb_gen_limiter(),
+            )
         except KeyNotFound:
             raise HTTPException(status_code=404, detail="Photo bytes not found")
         except Exception as exc:
@@ -222,12 +237,24 @@ def thumb(photo_id: str, claims: dict = Depends(require_auth)):
             headers={"Cache-Control": "private, no-store"},
         )
 
+    def _generate() -> bytes | None:
+        # Runs inside a decode slot: read + decode only, the memory-heavy part.
+        # Another request may have made the thumb while this one waited.
+        if storage.exists(thumb_key):
+            return None
+        return _make_thumb(storage.read_bytes(src_key))
+
     try:
-        if not storage.exists(thumb_key):
-            src_bytes = storage.read_bytes(db_photo.storage_path)
-            thumb_bytes = _make_thumb(src_bytes)
-            storage.write_bytes(thumb_key, thumb_bytes, "image/jpeg")
-        url = storage.presign_get(thumb_key, expires=3600)
+        if not await run_in_threadpool(storage.exists, thumb_key):
+            thumb_bytes = await anyio.to_thread.run_sync(
+                _generate, limiter=_thumb_gen_limiter()
+            )
+            if thumb_bytes is not None:
+                # Upload outside the decode slot so slow writes don't hold it.
+                await run_in_threadpool(
+                    storage.write_bytes, thumb_key, thumb_bytes, "image/jpeg"
+                )
+        url = await run_in_threadpool(storage.presign_get, thumb_key, expires=3600)
         return RedirectResponse(url, status_code=302)
     except KeyNotFound:
         raise HTTPException(status_code=404, detail="Photo bytes not found")
@@ -425,8 +452,41 @@ except ImportError:
     pass
 
 
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    raw = os.environ.get(name, "")
+    try:
+        value = int(raw) if raw.strip() else default
+    except ValueError:
+        logger.warning("%s=%r is not a whole number; using %d", name, raw, default)
+        value = default
+    return max(minimum, value)
+
+
+# On-demand thumbnail generation decodes full-size originals (HEIC ones
+# cost hundreds of MB each). Cap how many run at once.
+_THUMB_GEN_CONCURRENCY = _env_int("THUMB_GEN_CONCURRENCY", 2)
+# One limiter per event loop: anyio limiters are bound to the loop that
+# first uses them, and tests start a fresh loop per client.
+_thumb_limiters: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, anyio.CapacityLimiter]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _thumb_gen_limiter() -> anyio.CapacityLimiter:
+    loop = asyncio.get_running_loop()
+    limiter = _thumb_limiters.get(loop)
+    if limiter is None:
+        limiter = anyio.CapacityLimiter(_THUMB_GEN_CONCURRENCY)
+        _thumb_limiters[loop] = limiter
+    return limiter
+
+
 def _make_thumb(src_bytes: bytes) -> bytes:
     img = Image.open(io.BytesIO(src_bytes))
+    # JPEG: decode straight at a reduced scale (>= 800px, so the final
+    # resize still has detail to work with), far less memory
+    # and CPU than decoding all 12+ MP. A no-op for other formats.
+    img.draft(None, (800, 800))
     img = ImageOps.exif_transpose(img)
     img.thumbnail((400, 400))
     img = img.convert("RGB")

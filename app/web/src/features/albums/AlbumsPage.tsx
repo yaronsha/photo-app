@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAlbums } from '../../api/queries';
 import type { AlbumSummary } from '../../api/types';
 import { formatAlbumMonth, photoCount } from './formatAlbumDates';
+import { ThumbImg } from '../gallery/ThumbImg';
 
 export function AlbumsPage() {
   const { data: albums, isLoading, isError } = useAlbums();
@@ -115,13 +116,7 @@ export function AlbumCover({ ids, className = '' }: { ids: string[]; className?:
 function Thumb({ id, className = '' }: { id?: string; className?: string }) {
   if (!id) return <div className={`bg-surface-container-high ${className}`} />;
   return (
-    <img
-      src={`/thumb/${id}`}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      className={`h-full w-full object-cover ${className}`}
-    />
+    <ThumbImg src={`/thumb/${id}`} alt="" className={`h-full w-full object-cover ${className}`} />
   );
 }
 

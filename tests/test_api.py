@@ -39,6 +39,7 @@ def _seed_photo(tmp_env, photo_id: str = "abc123def456abc1", filename: str = "te
 def client(tmp_env):
     """Fresh FastAPI TestClient per test (avoids module-level state across tests)."""
     import importlib
+
     import app.api.main as main_mod
     importlib.reload(main_mod)
     return TestClient(main_mod.app)
@@ -51,6 +52,7 @@ def test_people_endpoint(tmp_env, client):
     ])
     # Recreate client so it picks up the new config
     import importlib
+
     import app.api.main as main_mod
     importlib.reload(main_mod)
     fresh = TestClient(main_mod.app)
@@ -170,6 +172,63 @@ def test_thumb_uses_cache_on_second_request(tmp_env, client):
     # Second request — should use cache, not re-generate
     client.get("/thumb/cachetest1234567", follow_redirects=False)
     assert cached.stat().st_mtime == first_mtime
+
+
+def test_make_thumb_large_jpeg_small_and_upright():
+    import io
+
+    from PIL import Image
+
+    from app.api.main import _make_thumb
+
+    big = Image.new("RGB", (4000, 3000), "red")
+    exif = big.getexif()
+    exif[0x0112] = 6  # rotate 90° on display
+    buf = io.BytesIO()
+    big.save(buf, "JPEG", exif=exif.tobytes())
+    out = Image.open(io.BytesIO(_make_thumb(buf.getvalue())))
+    assert out.size == (300, 400)
+    assert out.mode == "RGB"
+
+
+def test_concurrent_thumb_requests_decode_a_few_at_a_time(tmp_env, client, monkeypatch):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import app.api.main as main_mod
+
+    ids = [f"conc{i:012d}" for i in range(6)]
+    for pid in ids:
+        _seed_photo(tmp_env, photo_id=pid, filename=f"{pid}.png")
+
+    running = 0
+    peak = 0
+    lock = threading.Lock()
+    real = main_mod._make_thumb
+
+    def slow_make_thumb(src):
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.2)
+        try:
+            return real(src)
+        finally:
+            with lock:
+                running -= 1
+
+    monkeypatch.setattr(main_mod, "_make_thumb", slow_make_thumb)
+    # Entering the client runs every request on one event loop, like uvicorn
+    # does (without it, TestClient starts a new loop per request).
+    with client, ThreadPoolExecutor(max_workers=len(ids)) as pool:
+        statuses = list(pool.map(
+            lambda p: client.get(f"/thumb/{p}", follow_redirects=False).status_code, ids))
+
+    assert statuses == [302] * 6
+    # Exactly the limit: never more, and the limit really lets two run together.
+    assert peak == main_mod._THUMB_GEN_CONCURRENCY == 2
 
 
 def test_search_excludes_documents_by_default(tmp_env, client):
