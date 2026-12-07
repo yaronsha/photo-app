@@ -1,5 +1,4 @@
 import asyncio
-import io
 import logging
 import re
 import os
@@ -12,11 +11,12 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageOps
 from sqlalchemy import select
 
 from ..config import get_settings
 from ..db import Person, Photo, PhotoPerson, get_session, init_schema
+# One thumbnail implementation for on-demand and pre-generated thumbs.
+from ..indexer.thumb import _make_thumb
 from ..search import albums as album_queries
 from ..search.query import search as do_search
 from ..storage import get_storage
@@ -479,20 +479,6 @@ def _thumb_gen_limiter() -> anyio.CapacityLimiter:
         limiter = anyio.CapacityLimiter(_THUMB_GEN_CONCURRENCY)
         _thumb_limiters[loop] = limiter
     return limiter
-
-
-def _make_thumb(src_bytes: bytes) -> bytes:
-    img = Image.open(io.BytesIO(src_bytes))
-    # JPEG: decode straight at a reduced scale (>= 800px, so the final
-    # resize still has detail to work with), far less memory
-    # and CPU than decoding all 12+ MP. A no-op for other formats.
-    img.draft(None, (800, 800))
-    img = ImageOps.exif_transpose(img)
-    img.thumbnail((400, 400))
-    img = img.convert("RGB")
-    out = io.BytesIO()
-    img.save(out, "JPEG", quality=85)
-    return out.getvalue()
 
 
 app.mount("/static", StaticFiles(directory=str(_DIST_DIR)), name="static")

@@ -3,6 +3,10 @@ import sys
 from pathlib import Path
 
 
+def _thumb_kwargs(args) -> dict:
+    return {} if args.workers is None else {"workers": args.workers}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Family Photos indexer")
     parser.add_argument(
@@ -34,6 +38,12 @@ def main():
         action="store_true",
         help="Preview merge/albums without writing anything",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Parallel thumbnail workers for --step thumb / merge / all (default 4)",
+    )
     args = parser.parse_args()
 
     if args.step == "merge":
@@ -44,6 +54,10 @@ def main():
         result = run_merge(args.folders, dry_run=args.dry_run)
         if not args.dry_run:
             run_scan(reindex=args.reindex, prehashed=result["items"])
+            # Make the new photos' thumbnails now, so the first person to
+            # open them doesn't wait for on-demand generation.
+            from .thumb import run_thumb
+            run_thumb(photo_ids=[pid for pid, _ in result["items"]], **_thumb_kwargs(args))
 
     elif args.step == "albums":
         if not args.folders:
@@ -81,7 +95,7 @@ def main():
 
     elif args.step == "thumb":
         from .thumb import run_thumb
-        run_thumb(reindex=args.reindex, limit=args.limit)
+        run_thumb(reindex=args.reindex, limit=args.limit, **_thumb_kwargs(args))
 
     elif args.step == "all":
         from .scan import run_scan
@@ -95,7 +109,7 @@ def main():
         run_caption(limit=args.limit, reindex=args.reindex)
         run_embed(reindex=args.reindex)
         from .thumb import run_thumb
-        run_thumb(reindex=args.reindex)
+        run_thumb(reindex=args.reindex, **_thumb_kwargs(args))
 
 
 if __name__ == "__main__":

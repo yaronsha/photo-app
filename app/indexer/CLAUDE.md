@@ -109,6 +109,9 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 - 400×400 JPEG, `quality=85`, EXIF orientation applied via `ImageOps.exif_transpose`
 - Reads source via `storage.read_bytes(photo.storage_path)`; writes `thumbs/{id}.jpg` via `storage.write_bytes`
 - Idempotent: skip when `storage.exists(thumb_key)` unless `--reindex`
+- Never stores a thumb for a hidden photo (`hidden_at` set): the Worker serves `thumbs/` from R2 without a DB check. Sweeps hidden photos' stored thumbs at the start, re-checks `hidden_at` after each write, refuses `r2` storage with a SQLite DB
+- `_make_thumb` is shared: the API's on-demand path imports it
+- `merge` calls `run_thumb(photo_ids=...)` for the photos it just added; `--workers N` (default 4) runs decodes in a thread pool
 - Split error handling: `KeyNotFound` from source → permanent `skipped`; decode error → permanent `skipped`; storage write error → `transient_errors` (re-run picks it up)
 - API `/thumb/` endpoint can still generate on-demand for misses, but `--step all` includes `thumb` so a freshly indexed corpus has thumbs pre-warmed
 
