@@ -137,6 +137,12 @@ describe("isAdmin", () => {
     expect(isAdmin({}, env)).toBe(false);
   });
 
+  it("counts Cloudflare Access as auth on, even with no SUPABASE_URL", () => {
+    const env = { ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com", ACCESS_AUD: "aud1", ADMIN_EMAILS: "boss@x.com" };
+    expect(isAdmin({ email: "user@x.com" }, env)).toBe(false);
+    expect(isAdmin({ email: "boss@x.com" }, env)).toBe(true);
+  });
+
   it("makes nobody admin when ADMIN_EMAILS is empty", () => {
     expect(isAdmin({ email: "boss@x.com" }, { SUPABASE_URL: "https://x.supabase.co" })).toBe(false);
   });

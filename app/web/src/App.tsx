@@ -7,7 +7,8 @@ import { AlbumsPage } from './features/albums/AlbumsPage';
 import { AlbumPage } from './features/albums/AlbumPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { AccessDenied } from './features/auth/AccessDenied';
-import { useSession, toAuthUser } from './lib/session';
+import { useSession, toAuthUser, type AuthUser } from './lib/session';
+import { useAuthMode } from './lib/authMode';
 import { isAuthEnabled } from './lib/supabase';
 import { useMe } from './api/queries';
 
@@ -37,6 +38,47 @@ function FullScreenMessage({ text }: { text: string }) {
 }
 
 export function App() {
+  const { mode } = useAuthMode();
+  if (mode === null) return <FullScreenMessage text="Loading…" />;
+  if (mode === 'access') return <AccessApp />;
+  if (mode === 'error') return <SignInAgain />;
+  return <SupabaseApp />;
+}
+
+/** Shown when sign-in can't be checked: usually an expired Cloudflare Access
+ *  session. Reloading the page goes through Cloudflare's sign-in again. */
+function SignInAgain() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-md bg-background text-on-surface px-4">
+      <p className="opacity-80 text-center">Your sign-in has expired or the server can't be reached.</p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="rounded-md border border-on-surface/20 bg-surface px-4 py-2 text-sm font-medium hover:bg-on-surface/5"
+      >
+        Sign in again
+      </button>
+    </div>
+  );
+}
+
+/** Cloudflare Access is in front of the site, so whoever sees this page has
+ *  already signed in with Google or an email code. /api/me still decides:
+ *  the server checks ALLOWED_EMAILS on every request. */
+function AccessApp() {
+  const me = useMe('access', true);
+  if (me.isPending) return <FullScreenMessage text="Loading…" />;
+  if (me.isError) {
+    const status = (me.error as Error & { status?: number }).status;
+    if (status === 403) return <AccessDenied />;
+    // 401 or no answer: usually an expired Access session.
+    return <SignInAgain />;
+  }
+  const user: AuthUser = { email: me.data.email };
+  return <Shell user={user} isAdmin={!!me.data.is_admin} />;
+}
+
+function SupabaseApp() {
   const { session, loading } = useSession();
   const { authz, isAdmin } = useAuthorization(session?.user?.id);
 
@@ -58,6 +100,10 @@ export function App() {
     return <AccessDenied email={user?.email} />;
   }
 
+  return <Shell user={user} isAdmin={isAdmin} />;
+}
+
+function Shell({ user, isAdmin }: { user: AuthUser | null; isAdmin: boolean }) {
   return (
     <div className="bg-background text-on-surface min-h-screen">
       <SideNav user={user} />

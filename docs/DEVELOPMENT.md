@@ -240,6 +240,9 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `SUPABASE_URL` | — | Backend: Supabase project URL (e.g. `https://<ref>.supabase.co`). Used to derive the JWKS endpoint for ES256/RS256 verification — how current Supabase projects sign tokens. **Setting this (or `SUPABASE_JWKS_URL`) enforces auth.** |
 | `SUPABASE_JWKS_URL` | derived from `SUPABASE_URL` | Backend: explicit JWKS endpoint override. Rarely needed |
 | `SUPABASE_JWT_SECRET` | — | Backend: HS256 shared-secret verify key, for legacy/migrated projects that still sign with HS256. **Also enforces auth when set.** Unset *and* no `SUPABASE_URL` = local-dev rollback path (all endpoints open) |
+| `ACCESS_TEAM_DOMAIN` | — | Cloudflare Access team domain (`<team>.cloudflareaccess.com`). With `ACCESS_AUD`, switches Worker + API to Cloudflare Access: only the `Cf-Access-Jwt-Assertion` header is accepted, Supabase tokens are not. See [migration/auth.md](migration/auth.md) |
+| `ACCESS_AUD` | — | The Access application's Audience (AUD) tag; comma-separate several (e.g. a separate preview app). Needed with `ACCESS_TEAM_DOMAIN`; one set without the other denies every request |
+| `REQUIRE_AUTH` | — | `true` = running with no sign-in configured denies every request instead of opening everything. Set in `wrangler.jsonc` for prod; leave unset for local dev |
 | `ALLOWED_EMAILS` | — | Comma-separated email allowlist checked against the JWT `email` claim. Required when auth enforced |
 | `ADMIN_EMAILS` | — | Comma-separated subset of `ALLOWED_EMAILS` who can hide/unhide photos and see the Hidden view. Empty = nobody. Ignored when auth is disabled (everyone is admin). Set in `wrangler.jsonc` vars for prod |
 | `CRON_SECRET` | — | Shared bearer for `/api/index-batch` (phase 4). Cron gate is bypassed when unset |

@@ -1,7 +1,21 @@
-// JWT verification + email allowlist for Supabase-issued tokens.
-// Verifies strictly against the *configured* SUPABASE_URL — never the token's
-// own `iss` claim — so an attacker can't redirect verification to a JWKS they
-// control. Auth is disabled when SUPABASE_URL is unset (local-dev passthrough).
+// JWT verification + email allowlist.
+//
+// Two sign-in providers, picked strictly from configuration:
+//
+// - Cloudflare Access (ACCESS_TEAM_DOMAIN + ACCESS_AUD set). Access sits in
+//   front of the Worker and handles Google and one-time email codes; each
+//   request it lets through carries a `Cf-Access-Jwt-Assertion` header signed
+//   by the team's keys. We verify that header (RS256, audience = this app's
+//   AUD, issuer = the team domain). Supabase tokens are NOT accepted in this
+//   mode, so turning Access off by mistake locks everyone out instead of
+//   opening the app.
+// - Supabase Auth (SUPABASE_URL set, Access not configured): the existing
+//   bearer / `sb_jwt` cookie path.
+//
+// Either way the verified `email` claim must be in ALLOWED_EMAILS. Keys are
+// always fetched from the *configured* location, never from the token's own
+// `iss`, so an attacker can't point verification at keys they control. With
+// neither provider configured, auth is disabled (local-dev passthrough).
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 
 export interface AuthEnv {
@@ -9,6 +23,55 @@ export interface AuthEnv {
   SUPABASE_JWKS_URL?: string;
   ALLOWED_EMAILS?: string;
   ADMIN_EMAILS?: string;
+  /** Cloudflare Access team domain, e.g. "myteam.cloudflareaccess.com". */
+  ACCESS_TEAM_DOMAIN?: string;
+  /** The Access application's Audience (AUD) tag. Comma-separated if
+   *  more than one Access application fronts this Worker (e.g. previews). */
+  ACCESS_AUD?: string;
+  /** "true" on deployed Workers: running with no sign-in configured is then
+   *  a misconfiguration that denies everything, never an open app. */
+  REQUIRE_AUTH?: string;
+}
+
+/** "misconfigured" = only one of the two Access values set, or REQUIRE_AUTH
+ *  set with no provider. Every request is denied in that mode. */
+export type AuthMode = "access" | "supabase" | "none" | "misconfigured";
+
+interface AccessConfig {
+  issuer: string;
+  certsUrl: string;
+  auds: string[];
+}
+
+function accessConfig(env: AuthEnv): AccessConfig | "partial" | null {
+  const team = (env.ACCESS_TEAM_DOMAIN ?? "")
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  const auds = (env.ACCESS_AUD ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter((a) => a.length > 0);
+  if (!team && auds.length === 0) return null;
+  // One set without the other is a mistake. Never fall back to another
+  // provider (or to open) because of it.
+  if (!team || auds.length === 0) return "partial";
+  return { issuer: `https://${team}`, certsUrl: `https://${team}/cdn-cgi/access/certs`, auds };
+}
+
+/** Which sign-in provider this deployment enforces. Access wins when set. */
+export function authMode(env: AuthEnv): AuthMode {
+  const access = accessConfig(env);
+  if (access === "partial") return "misconfigured";
+  if (access) return "access";
+  if (jwksUrl(env)) return "supabase";
+  if ((env.REQUIRE_AUTH ?? "").trim().toLowerCase() === "true") return "misconfigured";
+  return "none";
+}
+
+/** False only for local dev with no provider configured (everything open). */
+export function authEnabled(env: AuthEnv): boolean {
+  return authMode(env) !== "none";
 }
 
 export type AuthResult =
@@ -61,27 +124,23 @@ function extractToken(request: Request): string | null {
   return getCookie(request, "sb_jwt");
 }
 
-// Returns { ok: true, claims } or { ok: false, status, detail }.
-// 401 = missing/invalid/expired token. 403 = valid token, email not allowlisted.
-export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthResult> {
-  const url = jwksUrl(env);
-  if (!url) {
-    // Auth disabled (no configured trust material) — local-dev passthrough.
-    return { ok: true, claims: {} };
-  }
+type VerifyResult =
+  | { ok: true; claims: Record<string, unknown> }
+  | { ok: false; status: 401; detail: string };
 
-  const token = extractToken(request);
-  if (!token) {
-    return { ok: false, status: 401, detail: "missing bearer token" };
-  }
-
-  let claims: Record<string, unknown>;
+async function verifyToken(
+  token: string,
+  keysUrl: string,
+  options: {
+    audience: string | string[];
+    issuer?: string;
+    algorithms: string[];
+    requiredClaims?: string[];
+  },
+): Promise<VerifyResult> {
   try {
-    const { payload } = await jwtVerify(token, getJwks(url), {
-      audience: "authenticated",
-      algorithms: ["ES256", "RS256"],
-    });
-    claims = payload as Record<string, unknown>;
+    const { payload } = await jwtVerify(token, getJwks(keysUrl), options);
+    return { ok: true, claims: payload as Record<string, unknown> };
   } catch (err) {
     if (err instanceof errors.JWTExpired) {
       return { ok: false, status: 401, detail: "token expired" };
@@ -91,6 +150,50 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
     }
     return { ok: false, status: 401, detail: "could not fetch signing key" };
   }
+}
+
+// Returns { ok: true, claims } or { ok: false, status, detail }.
+// 401 = missing/invalid/expired token. 403 = valid token, email not allowlisted.
+export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthResult> {
+  const mode = authMode(env);
+  if (mode === "misconfigured") {
+    return { ok: false, status: 500, detail: "auth misconfigured" };
+  }
+  const access = accessConfig(env);
+  let verified: VerifyResult;
+
+  if (access && access !== "partial") {
+    // Only the header Access adds. Not the CF_Authorization cookie (the
+    // header is what Access itself vouches for on this request) and never
+    // a Supabase token.
+    const token = request.headers.get("Cf-Access-Jwt-Assertion");
+    if (!token) {
+      return { ok: false, status: 401, detail: "missing Access token" };
+    }
+    verified = await verifyToken(token, access.certsUrl, {
+      audience: access.auds,
+      issuer: access.issuer,
+      algorithms: ["RS256"],
+      requiredClaims: ["exp"],
+    });
+  } else {
+    const url = jwksUrl(env);
+    if (!url) {
+      // Auth disabled (no configured trust material) — local-dev passthrough.
+      return { ok: true, claims: {} };
+    }
+    const token = extractToken(request);
+    if (!token) {
+      return { ok: false, status: 401, detail: "missing bearer token" };
+    }
+    verified = await verifyToken(token, url, {
+      audience: "authenticated",
+      algorithms: ["ES256", "RS256"],
+    });
+  }
+
+  if (!verified.ok) return verified;
+  const claims = verified.claims;
 
   // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
   const allowed = emailSet(env.ALLOWED_EMAILS);
@@ -102,11 +205,32 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   return { ok: true, claims };
 }
 
-/** Same rule as is_admin in app/api/auth.py: with auth disabled (no
- *  SUPABASE_URL, local dev) everyone is admin; otherwise the verified email
- *  must be in ADMIN_EMAILS, and an empty list means nobody is. */
+/** Same rule as is_admin in app/api/auth.py: with auth disabled (no sign-in
+ *  provider configured, local dev) everyone is admin; otherwise the verified
+ *  email must be in ADMIN_EMAILS, and an empty list means nobody is. */
 export function isAdmin(claims: Record<string, unknown>, env: AuthEnv): boolean {
-  if (!jwksUrl(env)) return true;
+  if (!authEnabled(env)) return true;
   const email = String(claims.email ?? "").toLowerCase();
   return email.length > 0 && emailSet(env.ADMIN_EMAILS).has(email);
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Refuses state-changing requests sent from another site. Under Access the
+ *  only credential is the CF_Authorization cookie, which a cross-site form
+ *  POST would carry unless its SameSite setting is on, so this check doesn't
+ *  depend on that dashboard toggle. Returns a 403 or null to go on. */
+export function rejectCrossSite(request: Request): Response | null {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
+  const origin = request.headers.get("Origin");
+  const self = new URL(request.url).origin;
+  if (origin !== null) {
+    if (origin === self) return null;
+  } else {
+    // No Origin header: only allow when the browser says it isn't cross-site
+    // (or, for non-browser clients, says nothing at all).
+    const site = request.headers.get("Sec-Fetch-Site");
+    if (site === null || site === "same-origin" || site === "none") return null;
+  }
+  return Response.json({ detail: "cross-site request refused" }, { status: 403 });
 }
