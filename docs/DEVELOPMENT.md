@@ -243,8 +243,8 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `ACCESS_TEAM_DOMAIN` | — | Cloudflare Access team domain (`<team>.cloudflareaccess.com`). With `ACCESS_AUD`, switches Worker + API to Cloudflare Access: only the `Cf-Access-Jwt-Assertion` header is accepted, Supabase tokens are not. See [migration/auth.md](migration/auth.md) |
 | `ACCESS_AUD` | — | The Access application's Audience (AUD) tag; comma-separate several (e.g. a separate preview app). Needed with `ACCESS_TEAM_DOMAIN`; one set without the other denies every request |
 | `REQUIRE_AUTH` | — | `true` = running with no sign-in configured denies every request instead of opening everything. Set in `wrangler.jsonc` for prod; leave unset for local dev |
-| `ALLOWED_EMAILS` | — | Comma-separated email allowlist checked against the JWT `email` claim. Required when auth enforced |
-| `ADMIN_EMAILS` | — | Comma-separated subset of `ALLOWED_EMAILS` who can hide/unhide photos and see the Hidden view. Empty = nobody. Ignored when auth is disabled (everyone is admin). Set in `wrangler.jsonc` vars for prod |
+| `ALLOWED_EMAILS` | — | Comma-separated email allowlist checked against the JWT `email` claim. Supabase login only (required there); under Cloudflare Access the Access policy is the allowlist and this, if set, is an extra backstop (remove it once Access is on) |
+| `ADMIN_EMAILS` | — | Comma-separated emails who can hide/unhide photos (they must also be able to sign in: on the Access list under Cloudflare Access, or in `ALLOWED_EMAILS` under Supabase) and see the Hidden view. Empty = nobody. Ignored when auth is disabled (everyone is admin). Set in `wrangler.jsonc` vars for prod |
 | `CRON_SECRET` | — | Shared bearer for `/api/index-batch` (phase 4). Cron gate is bypassed when unset |
 | `VITE_SUPABASE_URL` | — | Frontend build-time: Supabase project URL. Setting both this and the anon key enables the Google OAuth login gate |
 | `VITE_SUPABASE_ANON_KEY` | — | Frontend build-time: Supabase anon public key |

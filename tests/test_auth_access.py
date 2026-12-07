@@ -1,8 +1,9 @@
 """Cloudflare Access mode for app/api/auth.py.
 
 With ACCESS_TEAM_DOMAIN + ACCESS_AUD set, only the Cf-Access-Jwt-Assertion
-header is accepted (RS256, this app's AUD, this team's issuer), and the email
-must still be in ALLOWED_EMAILS. `_signing_key` is monkeypatched to the test
+header is accepted (RS256, this app's AUD, this team's issuer) and it must
+carry an email. ALLOWED_EMAILS is enforced only if it is set (a backstop);
+unset, the Access policy is the one email list. `_signing_key` is monkeypatched to the test
 team key so no network call is made; it also records which URL keys were
 requested from, so we can check it's the configured team's certs endpoint.
 """
@@ -80,8 +81,26 @@ def test_admin_flag_from_access_email(access_client):
     assert _get(access_client, _mint()).json()["is_admin"] is True
 
 
-def test_unlisted_email_rejected(access_client):
-    assert _get(access_client, _mint("stranger@example.com")).status_code == 403
+def test_allowed_emails_backstops_when_set(access_client):
+    """If ALLOWED_EMAILS is set, an email a (weaker) Access policy let in but
+    that isn't on it is still refused."""
+    assert _get(access_client, _mint("let-in-by-weak-policy@example.com")).status_code == 403
+
+
+def test_access_policy_is_the_list_when_allowed_emails_unset(access_client, monkeypatch):
+    monkeypatch.delenv("ALLOWED_EMAILS", raising=False)
+    resp = _get(access_client, _mint("added-in-dashboard@example.com"))
+    assert resp.status_code == 200
+    assert resp.json()["is_admin"] is False
+
+
+def test_works_without_allowed_emails(access_client, monkeypatch):
+    monkeypatch.delenv("ALLOWED_EMAILS", raising=False)
+    assert _get(access_client, _mint()).status_code == 200
+
+
+def test_empty_email_rejected(access_client):
+    assert _get(access_client, _mint("")).status_code == 403
 
 
 def test_token_without_email_rejected(access_client):

@@ -3,8 +3,9 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { authEnabled, authMode, rejectCrossSite, verifyAuth } from "./auth";
 
 // Cloudflare Access mode: the Worker accepts only the Cf-Access-Jwt-Assertion
-// header, signed by the team's keys for this app's AUD, and still checks
-// ALLOWED_EMAILS.
+// header, signed by the team's keys for this app's AUD, carrying an email.
+// ALLOWED_EMAILS is enforced only if it is set (a backstop); unset, the Access
+// policy is the one email list.
 
 const TEAM = "family.cloudflareaccess.com";
 const CERTS_URL = `https://${TEAM}/cdn-cgi/access/certs`;
@@ -95,8 +96,17 @@ describe("verifyAuth with Cloudflare Access", () => {
     expect(res.ok).toBe(true);
   });
 
-  it("returns 403 for a valid Access token whose email is not allowed", async () => {
-    const token = await accessToken({ email: "stranger@example.com" });
+  it("with ALLOWED_EMAILS unset, the Access policy is the one list", async () => {
+    const token = await accessToken({ email: "added-in-dashboard@example.com" });
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), {
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  it("with ALLOWED_EMAILS set, it still backstops the policy", async () => {
+    const token = await accessToken({ email: "let-in-by-a-weak-policy@example.com" });
     const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
     expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
@@ -112,11 +122,17 @@ describe("verifyAuth with Cloudflare Access", () => {
     expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
 
-  it("fails closed with an empty allowlist", async () => {
+  it("works with ALLOWED_EMAILS unset", async () => {
     const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": await accessToken() }), {
-      ...env,
-      ALLOWED_EMAILS: "",
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
     });
+    expect(res.ok).toBe(true);
+  });
+
+  it("still refuses a token with an empty email", async () => {
+    const token = await accessToken({ email: "" });
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
     expect(res).toEqual({ ok: false, status: 403, detail: "email not allowed" });
   });
 

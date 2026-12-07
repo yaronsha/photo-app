@@ -6,7 +6,8 @@ it lets through carries a `Cf-Access-Jwt-Assertion` header. We verify only
 that header (RS256 against the team's certs, audience = the app's AUD,
 issuer = the team domain). Supabase tokens are not accepted in this mode, so
 if Access is switched off by mistake everyone is locked out rather than let
-in. The same `ALLOWED_EMAILS` check applies.
+in. The token must carry an email. The Access policy is the allowlist;
+`ALLOWED_EMAILS` is enforced too only if it is set (a backstop).
 
 Auth is **opt-in**: if neither Access nor `SUPABASE_URL`/`SUPABASE_JWKS_URL`
 nor `SUPABASE_JWT_SECRET` is set, `require_auth` is a no-op. This preserves the
@@ -206,8 +207,23 @@ def require_auth(request: Request) -> dict:
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=401, detail=f"invalid token: {exc}")
 
-    allowed = _allowed_emails()
     email = (claims.get("email") or "").lower()
+
+    if access:
+        # Service tokens (no email) are refused.
+        if not email:
+            raise HTTPException(status_code=403, detail="email not allowed")
+        # The Access policy is meant to be the one list: Cloudflare only
+        # issues an Access app's token to emails that app's policy allows, so
+        # every AUD in ACCESS_AUD must use the same policy. ALLOWED_EMAILS, if
+        # set, is still enforced as a backstop; leave it unset to rely on the
+        # policy alone.
+        backstop = _allowed_emails()
+        if backstop and email not in backstop:
+            raise HTTPException(status_code=403, detail="email not allowed")
+        return claims
+
+    allowed = _allowed_emails()
     # Fail closed: with auth enabled, an empty allowlist denies everyone
     # rather than admitting any validly-signed token (a forgotten
     # ALLOWED_EMAILS must not silently expose the library).

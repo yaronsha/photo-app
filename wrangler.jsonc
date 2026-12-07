@@ -8,8 +8,12 @@
   "vars": {
     "R2_BUCKET": "shapira-photos-prod",
     "SUPABASE_URL": "https://fabwkemyxbcyisouswfv.supabase.co",
+    // Required for the Supabase login. Under Cloudflare Access the Access
+    // policy's email list is the allowlist; remove this when Access is turned
+    // on (if left set, it is still enforced as a backstop).
     "ALLOWED_EMAILS": "yaron.shapira7@gmail.com,avish63@gmail.com,noa0098@gmail.com,etish65@gmail.com",
-    // Who can hide/unhide photos in the web UI (subset of ALLOWED_EMAILS).
+    // Who can hide/unhide photos in the web UI. Admins must also be able to sign
+    // in: on the Access "Family" list (Access) or in ALLOWED_EMAILS (Supabase).
     // Empty = nobody. Enforced by the container API, not the UI.
     "ADMIN_EMAILS": "yaron.shapira7@gmail.com",
     // Deployed Worker must never run open: with no sign-in configured (or a

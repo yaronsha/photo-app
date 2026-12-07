@@ -12,7 +12,9 @@
 // - Supabase Auth (SUPABASE_URL set, Access not configured): the existing
 //   bearer / `sb_jwt` cookie path.
 //
-// Either way the verified `email` claim must be in ALLOWED_EMAILS. Keys are
+// Supabase: the verified `email` claim must be in ALLOWED_EMAILS. Access: the
+// Access policy is the allowlist; ALLOWED_EMAILS is enforced too only if set.
+// Keys are
 // always fetched from the *configured* location, never from the token's own
 // `iss`, so an attacker can't point verification at keys they control. With
 // neither provider configured, auth is disabled (local-dev passthrough).
@@ -195,9 +197,28 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   if (!verified.ok) return verified;
   const claims = verified.claims;
 
-  // Fail closed: empty allowlist denies everyone rather than admitting all valid tokens.
-  const allowed = emailSet(env.ALLOWED_EMAILS);
   const email = String(claims.email ?? "").toLowerCase();
+
+  if (access && access !== "partial") {
+    // A token must name a person (service tokens have no email).
+    if (!email) {
+      return { ok: false, status: 403, detail: "email not allowed" };
+    }
+    // The Access policy is meant to be the one list of who may sign in:
+    // Cloudflare only issues a token for an Access app to emails that app's
+    // policy allows. Every AUD in ACCESS_AUD must therefore use that same
+    // policy. If ALLOWED_EMAILS is set, it is still enforced as a backstop
+    // (e.g. during the switch); leave it unset to rely on the policy alone.
+    const backstop = emailSet(env.ALLOWED_EMAILS);
+    if (backstop.size > 0 && !backstop.has(email)) {
+      return { ok: false, status: 403, detail: "email not allowed" };
+    }
+    return { ok: true, claims };
+  }
+
+  // Supabase: any Google account can get a token, so ALLOWED_EMAILS is the
+  // gate. Fail closed: an empty allowlist denies everyone.
+  const allowed = emailSet(env.ALLOWED_EMAILS);
   if (allowed.size === 0 || !allowed.has(email)) {
     return { ok: false, status: 403, detail: "email not allowed" };
   }
