@@ -741,5 +741,1839 @@
       "admin": true
     },
     "result": null
+  },
+  "search:nothing": {
+    "kind": "search",
+    "args": {},
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:blank-q": {
+    "kind": "search",
+    "args": {
+      "q": "   "
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:browse:dates": {
+    "kind": "search",
+    "args": {
+      "date_from": "2019-07-01",
+      "date_to": "2019-07-02"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:docs": {
+    "kind": "search",
+    "args": {
+      "date_from": "1990-01-01",
+      "include_docs": true
+    },
+    "result": {
+      "results": [
+        {
+          "id": "b000000000000002",
+          "caption": "Grandma later",
+          "taken_at": "2024-01-01T12:00:00",
+          "thumb_url": "/thumb/b000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "d000000000000001",
+          "caption": "Trip photo",
+          "taken_at": "2022-09-09T12:00:00",
+          "thumb_url": "/thumb/d000000000000001",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:person-any": {
+    "kind": "search",
+    "args": {
+      "person_ids": [
+        "noa",
+        "eti"
+      ]
+    },
+    "result": {
+      "results": [
+        {
+          "id": "b000000000000002",
+          "caption": "Grandma later",
+          "taken_at": "2024-01-01T12:00:00",
+          "thumb_url": "/thumb/b000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:person-all": {
+    "kind": "search",
+    "args": {
+      "person_ids": [
+        "noa",
+        "avi"
+      ],
+      "people_mode": "all"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:person-all-repeat": {
+    "kind": "search",
+    "args": {
+      "person_ids": [
+        "noa",
+        "noa"
+      ],
+      "people_mode": "all"
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:browse:page": {
+    "kind": "search",
+    "args": {
+      "date_from": "1990-01-01",
+      "limit": 2,
+      "offset": 2
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
+  },
+  "search:browse:hidden-only": {
+    "kind": "search",
+    "args": {
+      "hidden": "only"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "c000000000000001",
+          "caption": "Only hidden",
+          "taken_at": "2021-03-03T12:00:00",
+          "thumb_url": "/thumb/c000000000000001",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": true
+        },
+        {
+          "id": "a000000000000004",
+          "caption": "Hidden one",
+          "taken_at": "2019-07-03T09:00:00",
+          "thumb_url": "/thumb/a000000000000004",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": true
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:album": {
+    "kind": "search",
+    "args": {
+      "album_id": "alb_iceland"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.0,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.0,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:browse:album-missing": {
+    "kind": "search",
+    "args": {
+      "album_id": "nope"
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:vec": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1,2=0.3"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.99557945198636,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.871796259075369,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.7662610278626595,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.5504587206131338,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.3557277568701017,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "b000000000000002",
+          "caption": "Grandma later",
+          "taken_at": "2024-01-01T12:00:00",
+          "thumb_url": "/thumb/b000000000000002",
+          "score": 0.18784519255935672,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "d000000000000001",
+          "caption": "Trip photo",
+          "taken_at": "2022-09-09T12:00:00",
+          "thumb_url": "/thumb/d000000000000001",
+          "score": 0.1724087355509154,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:docs": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1,4=0.7",
+      "include_docs": true
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.984783524732075,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.8033230023321533,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "b000000000000002",
+          "caption": "Grandma later",
+          "taken_at": "2024-01-01T12:00:00",
+          "thumb_url": "/thumb/b000000000000002",
+          "score": 0.722990682946225,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.6553855440838406,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.6538778570425483,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.3042551049899178,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.2354045651460397,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "d000000000000001",
+          "caption": "Trip photo",
+          "taken_at": "2022-09-09T12:00:00",
+          "thumb_url": "/thumb/d000000000000001",
+          "score": 0.0,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:page": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1,3=0.5",
+      "limit": 2,
+      "offset": 2
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.7474093096372973,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.626224296940189,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
+  },
+  "search:vec:same-year": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "date_from": "2019-07-01",
+      "date_to": "2019-07-02"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.9805806936746632,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.800000011920929,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.28734789258485915,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:cross-year": {
+    "kind": "search",
+    "args": {
+      "q": "v:2=1,3=0.1",
+      "date_from": "1998-01-01",
+      "date_to": "2019-12-31"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.9530727654625667,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.6966653899618339,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.19514285547079546,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.0923868869094393,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.05970223406681674,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:person-all": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "person_ids": [
+        "noa",
+        "avi"
+      ],
+      "people_mode": "all"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.9805806936746632,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:hidden-only": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "hidden": "only"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000004",
+          "caption": "Hidden one",
+          "taken_at": "2019-07-03T09:00:00",
+          "thumb_url": "/thumb/a000000000000004",
+          "score": 0.995037194907719,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": true
+        },
+        {
+          "id": "c000000000000001",
+          "caption": "Only hidden",
+          "taken_at": "2021-03-03T12:00:00",
+          "thumb_url": "/thumb/c000000000000001",
+          "score": 0.9138115390120308,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": true
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:album": {
+    "kind": "search",
+    "args": {
+      "q": "v:4=1,1=0.2",
+      "album_id": "alb_iceland"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.8320503008258164,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.1923077022271047,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        },
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.15689292209290728,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000006",
+          "caption": "Sunset",
+          "taken_at": "2019-07-03T18:00:00",
+          "thumb_url": "/thumb/a000000000000006",
+          "score": 0.07283571161198199,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000003",
+          "caption": "Black sand beach",
+          "taken_at": "2019-07-02T08:30:00",
+          "thumb_url": "/thumb/a000000000000003",
+          "score": 0.05635355916736273,
+          "location_name": "Vik",
+          "tags": [
+            "beach"
+          ],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": "landscape",
+          "setting_type": "beach",
+          "sharpness": "soft",
+          "face_clarity_score": null,
+          "primary_focus": "scenery",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:album-page": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "album_id": "alb_iceland",
+      "limit": 2,
+      "offset": 1
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000002",
+          "caption": "Same minute as a1",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000002",
+          "score": 0.800000011920929,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        },
+        {
+          "id": "a000000000000005",
+          "caption": "Undated scan",
+          "taken_at": null,
+          "thumb_url": "/thumb/a000000000000005",
+          "score": 0.707106783766967,
+          "location_name": null,
+          "tags": [],
+          "people": [],
+          "activities": [],
+          "content_type": "document",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
+  },
+  "search:vec:album-year": {
+    "kind": "search",
+    "args": {
+      "q": "v:2=1",
+      "album_id": "alb_grandma",
+      "date_from": "1998-01-01",
+      "date_to": "1998-12-30"
+    },
+    "result": {
+      "results": [
+        {
+          "id": "b000000000000001",
+          "caption": "Grandma young",
+          "taken_at": "1998-05-05T12:00:00",
+          "thumb_url": "/thumb/b000000000000001",
+          "score": 0.7001400485601381,
+          "location_name": null,
+          "tags": [],
+          "people": [
+            {
+              "id": "eti",
+              "name": "Eti Shapira"
+            }
+          ],
+          "activities": [],
+          "content_type": "photo",
+          "subject_type": null,
+          "setting_type": null,
+          "sharpness": null,
+          "face_clarity_score": null,
+          "primary_focus": null,
+          "indoor_outdoor": null,
+          "hidden": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "search:vec:album-empty": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "album_id": "alb_empty"
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:vec:overfetch-none": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "include_docs": true,
+      "limit": 1
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:vec:overfetch-filtered": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "limit": 1
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.9805806936746632,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
   }
 }

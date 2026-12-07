@@ -6,7 +6,9 @@ Schema initialized on startup. Thumbnail cache dir created on startup.
 
 ## Where each endpoint runs (JavaScript port in progress)
 
-The API is moving from the Python container into the Cloudflare Worker, one group of endpoints at a time. Endpoints marked **Worker** below are answered by `worker/api.ts` (SQL in `worker/queries.ts`) when the Worker has a `HYPERDRIVE` binding; without one they still go to the container. Responses and error bodies (`{"detail": "..."}`) are the same on both paths, except 422 validation errors (bad `limit`/`offset`), where the Worker's `detail` is a plain message instead of FastAPI's list of error objects, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`).
+The API is moving from the Python container into the Cloudflare Worker, one group of endpoints at a time. Endpoints marked **Worker** below are answered by `worker/api.ts` (SQL in `worker/queries.ts` and `worker/search.ts`) when the Worker has a `HYPERDRIVE` binding; without one they still go to the container. Responses and error bodies (`{"detail": "..."}`) are the same on both paths, except 422 validation errors (an out-of-range `limit`/`offset`; non-integer spellings go to the container), where the Worker's `detail` is a plain message instead of FastAPI's list of error objects, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`).
+
+`/search` on the Worker embeds the query with OpenAI (the Worker's `OPENAI_API_KEY` secret, base64 float32 like the Python SDK) and runs the same pgvector SQL, so scores match. It goes to the container when the key isn't set, when the OpenAI call or the database fails, for `date_to=9999-12-31` (Python overflows on the day after), and for parameter spellings only Python parses (`date_from=20190701`, week dates, `include_docs` words other than pydantic's, `limit`/`offset` like `5.0` or `+5`). The model is `embed_model` from `config.json`, the same one the indexer uses.
 
 - Worker responses carry `X-Api-Backend: worker`.
 - A request with `X-Api-Backend: container` skips the Worker path (side-by-side checks).
@@ -14,9 +16,9 @@ The API is moving from the Python container into the Cloudflare Worker, one grou
 
 | Endpoint | Served by |
 |---|---|
-| `GET /people`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/albums/{id}/photos`, `GET /photo/{id}/info`, `GET /photo/{id}`, `POST /photo/{id}/hide`, `POST /photo/{id}/unhide` | **Worker** |
+| `GET /search`, `GET /people`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/albums/{id}/photos`, `GET /photo/{id}/info`, `GET /photo/{id}`, `POST /photo/{id}/hide`, `POST /photo/{id}/unhide` | **Worker** |
 | `GET /thumb/{id}` | Worker (R2 + edge cache), container on an R2 miss |
-| Everything else (`/search`, `/api/me`, `/auth/exchange`) | Container |
+| Everything else (`/api/me`, `/auth/exchange`) | Container |
 
 ## Endpoints
 
