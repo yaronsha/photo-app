@@ -6,5 +6,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["worker/**/*.test.ts"],
+    // The *.pg.test.ts files share one scratch database and empty it, so
+    // they must not run at the same time.
+    fileParallelism: false,
   },
 });

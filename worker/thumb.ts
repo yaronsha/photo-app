@@ -13,7 +13,7 @@ const ID_RE = /^[0-9a-f]{16}$/;
 
 // Strip query string from cache key: /thumb/{id}?anything would otherwise
 // cache as a separate 1-year-immutable entry for identical R2 bytes.
-function thumbCacheKey(origin: string, id: string): Request {
+export function thumbCacheKey(origin: string, id: string): Request {
   return new Request(`${origin}/thumb/${id}`);
 }
 

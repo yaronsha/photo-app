@@ -64,7 +64,11 @@ export default {
 
     // Endpoints already ported to the Worker (null = not one of them, or the
     // Worker API is off because no HYPERDRIVE binding is configured).
-    const served = await handleApi(request, env, ctx, forward);
+    // Its fallback goes through handleHide too, so a hide that falls back to
+    // the container still purges the edge-cached thumbnail.
+    const served = await handleApi(request, env, ctx, async (req) =>
+      (await handleHide(req, ctx, forward)) ?? forward(req),
+    );
     if (served) return served;
 
     const hidden = await handleHide(request, ctx, forward);

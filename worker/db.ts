@@ -9,8 +9,9 @@
 // guidance: never share a client across requests).
 //
 // The Hyperdrive config must be created with query caching OFF
-// (`--caching-disabled`): hide/unhide still write through the container, and
-// a cached read would show a just-hidden photo again (docs/DEVELOPMENT.md).
+// (`--caching-disabled`): hide/unhide write to the same database, and a
+// cached read (photo info, album photos, originals) would show a just-hidden
+// photo again for up to a minute (docs/DEVELOPMENT.md).
 import { Client } from "pg";
 
 export interface DbEnv {
