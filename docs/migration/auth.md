@@ -1,4 +1,4 @@
-# Auth: Supabase Auth (Google OAuth) + JWT Middleware
+# Auth: Supabase Auth (Google OAuth + email code) + JWT Middleware
 
 Phase 3. Lock down API + frontend to family allowlist via Google sign-in.
 
@@ -7,7 +7,7 @@ Phase 3. Lock down API + frontend to family allowlist via Google sign-in.
 ## Model
 
 - Supabase Auth issues JWTs after Google OAuth completes
-- Frontend stores session via `@supabase/supabase-js` (Google provider, no magic links)
+- Frontend stores session via `@supabase/supabase-js`. Two ways in: Google, or a one-time code sent by email (see [Email code sign-in](#email-code-sign-in)). Both end in the same Supabase JWT, so the backend checks are identical.
 - API endpoints (JSON) auth via `Authorization: Bearer <jwt>` header
 - **Image endpoints (`/photo/{id}`, `/thumb/{id}`)** use **signed-URL redirect**: handler verifies JWT, then returns 302 to a short-TTL presigned R2 URL. `<img src="/photo/{id}">` follows the redirect transparently — no cookie needed, R2 keys stay hidden, function thread isn't tied up streaming bytes.
 - A `POST /auth/exchange` endpoint exists as a fallback for cookie-based `<img>` auth (`require_auth` already accepts an `sb_jwt` cookie) but is not used by the default flow.
@@ -31,6 +31,28 @@ This means: existing local CLI + uvicorn workflow continues to work with zero co
 4. Env: `ALLOWED_EMAILS=mom@x.com,dad@x.com,...` (comma-separated, server-side allowlist)
 
 Server-side allowlist matters even if you restrict Google sign-in by Workspace domain — Supabase issues tokens for any Google user that signs in successfully, so the email-claim check is the actual gate.
+
+## Email code sign-in
+
+The login page also offers "Email me a code" (`app/web/src/features/auth/EmailCodeSignIn.tsx`). It uses Supabase's passwordless email OTP: `signInWithOtp({ email, options: { shouldCreateUser: false } })`, then `verifyOtp({ email, token, type: 'email' })`.
+
+- **No sign-ups.** `shouldCreateUser: false` means only users that already exist in Supabase Auth get a code. Create the user first (Dashboard → Authentication → Users → Add user, auto-confirm).
+- **Allowlist still gates.** The email must also be in `ALLOWED_EMAILS`, exactly like a Google user. Don't add test accounts to `ADMIN_EMAILS`.
+- **No account probing.** Apart from a 429 rate-limit message, the form moves to the code step whether or not the address exists, and a bad code shows one generic message.
+- **Code vs link.** Supabase's default "Magic link" email contains a link, not a code. Add `{{ .Token }}` to the *Magic link or OTP* template (Dashboard → Authentication → Emails) and remove the link to get a 6-digit code. Clicking the link also signs in, because supabase-js reads the session from the URL on load, so the feature works before the template is changed. Note: free projects created after 3 June 2026 can't edit templates on the default email sender; custom SMTP removes that limit.
+- **Email delivery limits.** Supabase's built-in sender only delivers to members of the Supabase organization's team and about 2 emails per hour. To send codes to anyone else (a test inbox, family members), set up custom SMTP (Dashboard → Authentication → Emails → SMTP settings). A code can be requested once per 60 seconds per user and is valid for 1 hour by default.
+
+Docs: [Passwordless email sign-in](https://supabase.com/docs/guides/auth/passwordless-login/auth-email-otp), [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+
+### Test account for end-to-end checks
+
+A dedicated test user lets Claude (or any automated check) sign in to production and test real flows without anyone's Google account:
+
+1. Pick a test address whose mail Claude can read, and set up delivery to it (custom SMTP, or make it a Supabase team member).
+2. Create that user in Supabase Auth and add the address to `ALLOWED_EMAILS` (not `ADMIN_EMAILS`).
+3. To sign in: open the site, enter the test address under "Email me a code", read the code from the test inbox, enter it.
+
+Remove the address from `ALLOWED_EMAILS` to turn the test account off instantly.
 
 ## Backend
 
@@ -98,7 +120,8 @@ Do **not** rely on `User-Agent: vercel-cron/1.0` or `X-Vercel-Cron` — both can
 
 - `app/web/src/lib/supabase.ts` — creates the client iff `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` are set. Exports `supabase` (or `null`) and `isAuthEnabled`. Mirrors the backend's opt-in model.
 - `app/web/src/lib/session.ts` — `useSession()` hook returns `{ session, loading }`. Subscribes to `onAuthStateChange`.
-- `app/web/src/features/auth/LoginPage.tsx` — single "Sign in with Google" button calling `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`.
+- `app/web/src/features/auth/EmailCodeSignIn.tsx` — email one-time-code form (see above).
+- `app/web/src/features/auth/LoginPage.tsx` — "Sign in with Google" button (plus the email-code form) calling `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })`.
 - `app/web/src/App.tsx` — gates routes: if `isAuthEnabled && !session` → `<LoginPage/>`, else app.
 - `app/web/src/api/client.ts` — `apiFetch` reads the active session and injects `Authorization: Bearer <access_token>` on every JSON request.
 

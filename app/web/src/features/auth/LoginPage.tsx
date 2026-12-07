@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { getAuthRedirectError } from '../../lib/authRedirect';
+import { EmailCodeSignIn } from './EmailCodeSignIn';
 
 // Generic, detail-free messages. We deliberately do NOT surface Supabase's
 // `error_description` (it leaks backend detail); the specifics were scrubbed
@@ -45,7 +46,7 @@ export function LoginPage() {
       <div className="w-full max-w-sm space-y-6">
         <h1 className="text-2xl font-semibold text-center">Family Photos</h1>
         <p className="text-center text-sm opacity-80">
-          Sign in with your Google account to continue.
+          Sign in with your Google account, or with a code sent to your email.
         </p>
         <button
           type="button"
@@ -60,6 +61,9 @@ export function LoginPage() {
             {error}
           </p>
         )}
+        <div className="border-t border-on-surface/10 pt-6">
+          <EmailCodeSignIn />
+        </div>
       </div>
     </div>
   );

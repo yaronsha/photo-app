@@ -221,7 +221,7 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `ALLOWED_EMAILS` | — | Comma-separated email allowlist checked against the JWT `email` claim. Required when auth enforced |
 | `ADMIN_EMAILS` | — | Comma-separated subset of `ALLOWED_EMAILS` who can hide/unhide photos and see the Hidden view. Empty = nobody. Ignored when auth is disabled (everyone is admin). Set in `wrangler.jsonc` vars for prod |
 | `CRON_SECRET` | — | Shared bearer for `/api/index-batch` (phase 4). Cron gate is bypassed when unset |
-| `VITE_SUPABASE_URL` | — | Frontend build-time: Supabase project URL. Setting both this and the anon key enables the Google OAuth login gate |
+| `VITE_SUPABASE_URL` | — | Frontend build-time: Supabase project URL. Setting both this and the anon key enables the login gate (Google + email code) |
 | `VITE_SUPABASE_ANON_KEY` | — | Frontend build-time: Supabase anon public key |
 
 ## Common Tasks
