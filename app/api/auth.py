@@ -69,22 +69,44 @@ def _jwks_url() -> str | None:
     return None
 
 
-def _access_config() -> tuple[str, str] | None:
-    """(team domain, AUD) when Cloudflare Access is configured, else None.
-
-    The team domain may be written bare or as a URL.
-    """
+def _access_parts() -> tuple[str, list[str]]:
     team = os.environ.get("ACCESS_TEAM_DOMAIN", "").strip()
     team = team.removeprefix("https://").removeprefix("http://").rstrip("/")
-    aud = os.environ.get("ACCESS_AUD", "").strip()
-    if team and aud:
-        return team, aud
+    auds = [a.strip() for a in os.environ.get("ACCESS_AUD", "").split(",") if a.strip()]
+    return team, auds
+
+
+def _access_config() -> tuple[str, list[str]] | None:
+    """(team domain, AUD tags) when Cloudflare Access is fully configured.
+
+    The team domain may be written bare or as a URL. `ACCESS_AUD` may list
+    several comma-separated tags (e.g. a separate Access app for previews).
+    """
+    team, auds = _access_parts()
+    if team and auds:
+        return team, auds
     return None
+
+
+def _auth_misconfigured() -> bool:
+    """Deny-all states: one Access value without the other, or REQUIRE_AUTH
+    with no provider. Never fall back to another provider or to open."""
+    team, auds = _access_parts()
+    if bool(team) != bool(auds):
+        return True
+    has_provider = bool(
+        _access_config() or _jwks_url() or os.environ.get("SUPABASE_JWT_SECRET")
+    )
+    require = os.environ.get("REQUIRE_AUTH", "").strip().lower() == "true"
+    return require and not has_provider
 
 
 def _auth_enabled() -> bool:
     return bool(
-        _access_config() or _jwks_url() or os.environ.get("SUPABASE_JWT_SECRET")
+        _auth_misconfigured()
+        or _access_config()
+        or _jwks_url()
+        or os.environ.get("SUPABASE_JWT_SECRET")
     )
 
 
@@ -113,7 +135,7 @@ def _signing_key(token: str, jwks_url: str):
     return client.get_signing_key_from_jwt(token).key
 
 
-def _decode_access(token: str, team: str, aud: str) -> dict:
+def _decode_access(token: str, team: str, aud: list[str]) -> dict:
     """Verify a Cloudflare Access token against the configured team's keys."""
     certs_url = f"https://{team}/cdn-cgi/access/certs"
     key = _signing_key(token, certs_url)
@@ -151,6 +173,10 @@ def require_auth(request: Request) -> dict:
     if not _auth_enabled():
         return {}
 
+    if _auth_misconfigured():
+        logger.error("auth: misconfigured (half-set Access config, or REQUIRE_AUTH with no provider)")
+        raise HTTPException(status_code=500, detail="auth misconfigured")
+
     access = _access_config()
     if access:
         # Only the header Access adds; never a Supabase bearer or cookie.
@@ -170,7 +196,10 @@ def require_auth(request: Request) -> dict:
         # JWKS endpoint unreachable: an infra outage, not a bad token. Every
         # authenticated request fails until it recovers, so log at ERROR so
         # the operator can tell this apart from per-token 401s.
-        logger.error("auth: JWKS endpoint unreachable (%s): %s", _jwks_url(), exc)
+        keys_url = (
+            f"https://{access[0]}/cdn-cgi/access/certs" if access else _jwks_url()
+        )
+        logger.error("auth: JWKS endpoint unreachable (%s): %s", keys_url, exc)
         raise HTTPException(status_code=401, detail="could not fetch signing key")
     except jwt.PyJWKClientError as exc:
         raise HTTPException(status_code=401, detail=f"could not fetch signing key: {exc}")

@@ -24,32 +24,47 @@ export interface AuthEnv {
   ALLOWED_EMAILS?: string;
   /** Cloudflare Access team domain, e.g. "myteam.cloudflareaccess.com". */
   ACCESS_TEAM_DOMAIN?: string;
-  /** The Access application's Audience (AUD) tag. */
+  /** The Access application's Audience (AUD) tag. Comma-separated if
+   *  more than one Access application fronts this Worker (e.g. previews). */
   ACCESS_AUD?: string;
+  /** "true" on deployed Workers: running with no sign-in configured is then
+   *  a misconfiguration that denies everything, never an open app. */
+  REQUIRE_AUTH?: string;
 }
 
-export type AuthMode = "access" | "supabase" | "none";
+/** "misconfigured" = only one of the two Access values set, or REQUIRE_AUTH
+ *  set with no provider. Every request is denied in that mode. */
+export type AuthMode = "access" | "supabase" | "none" | "misconfigured";
 
 interface AccessConfig {
   issuer: string;
   certsUrl: string;
-  aud: string;
+  auds: string[];
 }
 
-function accessConfig(env: AuthEnv): AccessConfig | null {
+function accessConfig(env: AuthEnv): AccessConfig | "partial" | null {
   const team = (env.ACCESS_TEAM_DOMAIN ?? "")
     .trim()
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "");
-  const aud = (env.ACCESS_AUD ?? "").trim();
-  if (!team || !aud) return null;
-  return { issuer: `https://${team}`, certsUrl: `https://${team}/cdn-cgi/access/certs`, aud };
+  const auds = (env.ACCESS_AUD ?? "")
+    .split(",")
+    .map((a) => a.trim())
+    .filter((a) => a.length > 0);
+  if (!team && auds.length === 0) return null;
+  // One set without the other is a mistake. Never fall back to another
+  // provider (or to open) because of it.
+  if (!team || auds.length === 0) return "partial";
+  return { issuer: `https://${team}`, certsUrl: `https://${team}/cdn-cgi/access/certs`, auds };
 }
 
 /** Which sign-in provider this deployment enforces. Access wins when set. */
 export function authMode(env: AuthEnv): AuthMode {
-  if (accessConfig(env)) return "access";
+  const access = accessConfig(env);
+  if (access === "partial") return "misconfigured";
+  if (access) return "access";
   if (jwksUrl(env)) return "supabase";
+  if ((env.REQUIRE_AUTH ?? "").trim().toLowerCase() === "true") return "misconfigured";
   return "none";
 }
 
@@ -116,7 +131,12 @@ type VerifyResult =
 async function verifyToken(
   token: string,
   keysUrl: string,
-  options: { audience: string; issuer?: string; algorithms: string[] },
+  options: {
+    audience: string | string[];
+    issuer?: string;
+    algorithms: string[];
+    requiredClaims?: string[];
+  },
 ): Promise<VerifyResult> {
   try {
     const { payload } = await jwtVerify(token, getJwks(keysUrl), options);
@@ -135,10 +155,14 @@ async function verifyToken(
 // Returns { ok: true, claims } or { ok: false, status, detail }.
 // 401 = missing/invalid/expired token. 403 = valid token, email not allowlisted.
 export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthResult> {
+  const mode = authMode(env);
+  if (mode === "misconfigured") {
+    return { ok: false, status: 500, detail: "auth misconfigured" };
+  }
   const access = accessConfig(env);
   let verified: VerifyResult;
 
-  if (access) {
+  if (access && access !== "partial") {
     // Only the header Access adds. Not the CF_Authorization cookie (the
     // header is what Access itself vouches for on this request) and never
     // a Supabase token.
@@ -147,9 +171,10 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
       return { ok: false, status: 401, detail: "missing Access token" };
     }
     verified = await verifyToken(token, access.certsUrl, {
-      audience: access.aud,
+      audience: access.auds,
       issuer: access.issuer,
       algorithms: ["RS256"],
+      requiredClaims: ["exp"],
     });
   } else {
     const url = jwksUrl(env);
@@ -178,4 +203,25 @@ export async function verifyAuth(request: Request, env: AuthEnv): Promise<AuthRe
   }
 
   return { ok: true, claims };
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** Refuses state-changing requests sent from another site. Under Access the
+ *  only credential is the CF_Authorization cookie, which a cross-site form
+ *  POST would carry unless its SameSite setting is on, so this check doesn't
+ *  depend on that dashboard toggle. Returns a 403 or null to go on. */
+export function rejectCrossSite(request: Request): Response | null {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return null;
+  const origin = request.headers.get("Origin");
+  const self = new URL(request.url).origin;
+  if (origin !== null) {
+    if (origin === self) return null;
+  } else {
+    // No Origin header: only allow when the browser says it isn't cross-site
+    // (or, for non-browser clients, says nothing at all).
+    const site = request.headers.get("Sec-Fetch-Site");
+    if (site === null || site === "same-origin" || site === "none") return null;
+  }
+  return Response.json({ detail: "cross-site request refused" }, { status: 403 });
 }

@@ -7,9 +7,13 @@ import { useEffect, useState } from 'react';
 //   the visitor is already signed in, so there is no login screen here; the
 //   server still checks ALLOWED_EMAILS on every request.
 // - 'supabase' / 'none': the app's own Supabase login (or none in local dev).
-// - 'unknown': the endpoint isn't there (local dev against FastAPI) or failed.
+// - 'unknown': the endpoint isn't there (404: local dev against FastAPI).
 //   Treated like before this endpoint existed: Supabase login if configured.
-export type ServerAuthMode = 'access' | 'supabase' | 'none' | 'unknown';
+// - 'error': the server answered "misconfigured", or the check failed some
+//   other way (5xx, network, or an expired Access session redirecting the
+//   fetch). Showing the Supabase login then could loop under Access, so the
+//   app shows a "try again" screen instead.
+export type ServerAuthMode = 'access' | 'supabase' | 'none' | 'unknown' | 'error';
 
 /** Cloudflare Access's sign-out URL; ends the Access session on this site. */
 export const ACCESS_LOGOUT_URL = '/cdn-cgi/access/logout';
@@ -21,20 +25,29 @@ export function isAccessMode(): boolean {
   return accessMode;
 }
 
+// The Vite dev server (local dev, e2e) proxies /api to a FastAPI that may not
+// be running and never sits behind Access, so there a failed check just means
+// "no answer". Production builds are served by the Worker, which always
+// answers this endpoint itself, so a failure there is a real problem.
+function failure(): ServerAuthMode {
+  return import.meta.env.DEV ? 'unknown' : 'error';
+}
+
 export async function fetchAuthMode(): Promise<ServerAuthMode> {
   try {
     const resp = await fetch('/api/auth-mode', { cache: 'no-store' });
-    if (!resp.ok) return 'unknown';
+    if (resp.status === 404) return 'unknown';
+    if (!resp.ok) return failure();
     const body = (await resp.json()) as { mode?: unknown };
     const mode = body.mode;
     if (mode === 'access' || mode === 'supabase' || mode === 'none') {
       accessMode = mode === 'access';
       return mode;
     }
-    return 'unknown';
+    return 'error';
   } catch {
-    // Network error, or an HTML page instead of JSON.
-    return 'unknown';
+    // Network error, a redirect to the Access sign-in, or HTML instead of JSON.
+    return failure();
   }
 }
 

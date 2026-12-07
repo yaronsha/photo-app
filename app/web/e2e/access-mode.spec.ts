@@ -45,3 +45,10 @@ test('no Access token (expired session) offers to sign in again', async ({ page 
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Sign in again' })).toBeVisible();
 });
+
+test('a misconfigured server shows Sign in again, not a login that cannot work', async ({ page }) => {
+  await page.route('**/api/auth-mode', (r) => r.fulfill({ json: { mode: 'misconfigured' } }));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Sign in again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sign in with Google/ })).toHaveCount(0);
+});

@@ -41,7 +41,25 @@ export function App() {
   const { mode } = useAuthMode();
   if (mode === null) return <FullScreenMessage text="Loading…" />;
   if (mode === 'access') return <AccessApp />;
+  if (mode === 'error') return <SignInAgain />;
   return <SupabaseApp />;
+}
+
+/** Shown when sign-in can't be checked: usually an expired Cloudflare Access
+ *  session. Reloading the page goes through Cloudflare's sign-in again. */
+function SignInAgain() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-md bg-background text-on-surface px-4">
+      <p className="opacity-80 text-center">Your sign-in has expired or the server can't be reached.</p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="rounded-md border border-on-surface/20 bg-surface px-4 py-2 text-sm font-medium hover:bg-on-surface/5"
+      >
+        Sign in again
+      </button>
+    </div>
+  );
 }
 
 /** Cloudflare Access is in front of the site, so whoever sees this page has
@@ -53,20 +71,8 @@ function AccessApp() {
   if (me.isError) {
     const status = (me.error as Error & { status?: number }).status;
     if (status === 403) return <AccessDenied />;
-    // 401 or no answer: usually an expired Access session. Reloading the page
-    // goes through Cloudflare's sign-in again.
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-md bg-background text-on-surface px-4">
-        <p className="opacity-80 text-center">Your sign-in has expired or the server can't be reached.</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="rounded-md border border-on-surface/20 bg-surface px-4 py-2 text-sm font-medium hover:bg-on-surface/5"
-        >
-          Sign in again
-        </button>
-      </div>
-    );
+    // 401 or no answer: usually an expired Access session.
+    return <SignInAgain />;
   }
   const user: AuthUser = { email: me.data.email };
   return <Shell user={user} isAdmin={!!me.data.is_admin} />;

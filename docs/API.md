@@ -114,7 +114,7 @@ Returns a **302 redirect** to a short-TTL presigned URL for the original file. M
 
 ### `GET /api/auth-mode`
 
-Answered by the Worker (no container). `{"mode": "access" | "supabase" | "none"}`: which sign-in the server enforces, so the web app knows whether to show its own login screen. No auth needed (under Cloudflare Access it is behind Access like everything else). Not served by FastAPI in local dev; the web app then falls back to its Supabase/none behavior.
+Answered by the Worker (no container). `{"mode": "access" | "supabase" | "none" | "misconfigured"}`: which sign-in the server enforces, so the web app knows whether to show its own login screen. No auth needed (under Cloudflare Access it is behind Access like everything else). Not served by FastAPI in local dev; the web app then falls back to its Supabase/none behavior.
 
 ### `GET /api/me`
 Returns the authenticated caller's identity (email, sub, whether auth is enforced, whether they're an admin). Useful for frontend sanity check. The UI uses `is_admin` to show hide controls; the server re-checks on every admin call.
@@ -163,7 +163,7 @@ albums: [{id, title}]   (only albums that have a visible photo)
 
 ## Auth
 
-**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access signs people in (Google or emailed one-time PIN) in front of the whole site. Every data endpoint then requires a valid `Cf-Access-Jwt-Assertion` header (RS256, this app's AUD, this team's issuer) whose `email` is in `ALLOWED_EMAILS`. Supabase tokens are refused in this mode.
+**Cloudflare Access mode** (`ACCESS_TEAM_DOMAIN` + `ACCESS_AUD` set): Access signs people in (Google or emailed one-time PIN) in front of the whole site. Every data endpoint then requires a valid `Cf-Access-Jwt-Assertion` header (RS256, this app's AUD, this team's issuer) whose `email` is in `ALLOWED_EMAILS`. Supabase tokens are refused in this mode. With only one of the two Access values set, or `REQUIRE_AUTH=true` and no provider, every request gets 500 `auth misconfigured`. The Worker refuses state-changing requests (POST/PUT/PATCH/DELETE) from another origin with 403.
 
 Otherwise, JWT verification via Supabase Auth (Google OAuth). All data endpoints (`/people`, `/search`, `/api/albums*`, `/photo/*`, `/thumb/*`, `/api/me`, `/auth/exchange`) require `Authorization: Bearer <jwt>` or an `sb_jwt` cookie.
 

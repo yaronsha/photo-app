@@ -137,8 +137,49 @@ def test_team_domain_written_as_url(tmp_env, monkeypatch, key_urls):
     assert key_urls == [f"https://{TEAM}/cdn-cgi/access/certs"]
 
 
-def test_only_team_domain_without_aud_does_not_enable_access(tmp_env, monkeypatch):
-    monkeypatch.setenv("ACCESS_TEAM_DOMAIN", TEAM)
-    monkeypatch.delenv("ACCESS_AUD", raising=False)
+@pytest.mark.parametrize("env", [
+    {"ACCESS_TEAM_DOMAIN": TEAM, "SUPABASE_URL": "https://test.supabase.co"},
+    {"ACCESS_AUD": AUD},
+    {"ACCESS_TEAM_DOMAIN": TEAM, "ACCESS_AUD": " , "},
+    {"REQUIRE_AUTH": "true"},
+])
+def test_misconfigured_denies_everything(tmp_env, monkeypatch, env):
+    """Half-set Access, or REQUIRE_AUTH with no provider: deny all, never
+    fall back to Supabase or to open."""
+    for k in ("ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "SUPABASE_URL", "SUPABASE_JWT_SECRET",
+              "SUPABASE_JWKS_URL", "REQUIRE_AUTH"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("ALLOWED_EMAILS", "ok@example.com")
     import app.api.auth as auth_mod
-    assert auth_mod._access_config() is None
+    monkeypatch.setattr(auth_mod, "_signing_key", lambda token, url: _TEAM_PUB)
+    import app.api.main as main_mod
+    importlib.reload(main_mod)
+    client = TestClient(main_mod.app)
+    assert _get(client, _mint()).status_code == 500
+    assert client.get("/people").status_code == 500
+
+
+def test_multiple_auds_accepted(tmp_env, monkeypatch):
+    monkeypatch.setenv("ACCESS_TEAM_DOMAIN", TEAM)
+    monkeypatch.setenv("ACCESS_AUD", f"{AUD}, aud-previews")
+    monkeypatch.setenv("ALLOWED_EMAILS", "ok@example.com")
+    import app.api.auth as auth_mod
+    monkeypatch.setattr(auth_mod, "_signing_key", lambda token, url: _TEAM_PUB)
+    import app.api.main as main_mod
+    importlib.reload(main_mod)
+    client = TestClient(main_mod.app)
+    assert _get(client, _mint(aud="aud-previews")).status_code == 200
+    assert _get(client, _mint(aud="aud-other")).status_code == 401
+
+
+def test_certs_outage_logs_access_url(access_client, monkeypatch, caplog):
+    import app.api.auth as auth_mod
+
+    def _boom(token, url):
+        raise jwt.PyJWKClientConnectionError("down")
+
+    monkeypatch.setattr(auth_mod, "_signing_key", _boom)
+    assert _get(access_client, _mint()).status_code == 401
+    assert f"https://{TEAM}/cdn-cgi/access/certs" in caplog.text

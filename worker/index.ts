@@ -1,6 +1,6 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import { handleHide, handleThumb } from "./thumb";
-import { authMode } from "./auth";
+import { authMode, rejectCrossSite } from "./auth";
 
 // Secrets to bridge from Worker env into the container sandbox.
 // The container only sees Dockerfile ENV + this.envVars — Worker secrets are not
@@ -14,6 +14,7 @@ const CONTAINER_ENV_KEYS = [
   "SUPABASE_URL",
   "ACCESS_TEAM_DOMAIN",
   "ACCESS_AUD",
+  "REQUIRE_AUTH",
   "ALLOWED_EMAILS",
   "ADMIN_EMAILS",
   "OPENAI_API_KEY",
@@ -50,6 +51,8 @@ export default {
         { headers: { "Cache-Control": "no-store" } },
       );
     }
+    const crossSite = rejectCrossSite(request);
+    if (crossSite) return crossSite;
     if (url.pathname.startsWith("/thumb/")) {
       return handleThumb(request, env, ctx, (req) =>
         getContainer(env.API_CONTAINER, "api").fetch(req),

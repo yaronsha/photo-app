@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
-import { authEnabled, authMode, verifyAuth } from "./auth";
+import { authEnabled, authMode, rejectCrossSite, verifyAuth } from "./auth";
 
 // Cloudflare Access mode: the Worker accepts only the Cf-Access-Jwt-Assertion
 // header, signed by the team's keys for this app's AUD, and still checks
@@ -64,9 +64,16 @@ describe("authMode", () => {
     expect(authMode(bothEnv)).toBe("access");
     expect(authEnabled(bothEnv)).toBe(true);
   });
-  it("needs both team domain and AUD", () => {
-    expect(authMode({ ACCESS_TEAM_DOMAIN: TEAM, SUPABASE_URL: "https://x.supabase.co" })).toBe("supabase");
-    expect(authMode({ ACCESS_AUD: AUD })).toBe("none");
+  it("treats a half-set Access config as misconfigured, never falling back", () => {
+    expect(authMode({ ACCESS_TEAM_DOMAIN: TEAM, SUPABASE_URL: "https://x.supabase.co" })).toBe("misconfigured");
+    expect(authMode({ ACCESS_AUD: AUD })).toBe("misconfigured");
+    expect(authMode({ ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: " , " })).toBe("misconfigured");
+    expect(authEnabled({ ACCESS_AUD: AUD })).toBe(true);
+  });
+  it("REQUIRE_AUTH with no provider is misconfigured, not open", () => {
+    expect(authMode({ REQUIRE_AUTH: "true" })).toBe("misconfigured");
+    expect(authMode({ REQUIRE_AUTH: "true", SUPABASE_URL: "https://x.supabase.co" })).toBe("supabase");
+    expect(authMode({})).toBe("none");
   });
   it("accepts a team domain written as a URL", () => {
     expect(authMode({ ACCESS_TEAM_DOMAIN: `https://${TEAM}/`, ACCESS_AUD: AUD })).toBe("access");
@@ -153,9 +160,70 @@ describe("verifyAuth with Cloudflare Access", () => {
     if (!res.ok) expect(res.status).toBe(401);
   });
 
+  it("denies every request when the Access config is half set", async () => {
+    const token = await accessToken();
+    for (const half of [
+      { ACCESS_TEAM_DOMAIN: TEAM, ALLOWED_EMAILS: ALLOWED, SUPABASE_URL: "https://x.supabase.co" },
+      { ACCESS_AUD: AUD, ALLOWED_EMAILS: ALLOWED },
+    ]) {
+      const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), half);
+      expect(res).toEqual({ ok: false, status: 500, detail: "auth misconfigured" });
+    }
+  });
+
+  it("denies every request with REQUIRE_AUTH and no provider", async () => {
+    const res = await verifyAuth(req(), { REQUIRE_AUTH: "true", ALLOWED_EMAILS: ALLOWED });
+    expect(res).toEqual({ ok: false, status: 500, detail: "auth misconfigured" });
+  });
+
+  it("accepts any AUD from a comma-separated list (e.g. a preview app)", async () => {
+    const token = await accessToken({ aud: "aud-previews" });
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), {
+      ...env,
+      ACCESS_AUD: `${AUD}, aud-previews`,
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  it("returns 401 for a token without exp", async () => {
+    const token = await new SignJWT({ email: "alice@example.com" })
+      .setProtectedHeader({ alg: "RS256", kid: "team-key" })
+      .setIssuer(`https://${TEAM}`)
+      .setAudience(AUD)
+      .sign(teamKey);
+    const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(401);
+  });
+
   it("returns 401 for an expired token", async () => {
     const token = await accessToken({ exp: Math.floor(Date.now() / 1000) - 60 });
     const res = await verifyAuth(req({ "Cf-Access-Jwt-Assertion": token }), env);
     expect(res).toEqual({ ok: false, status: 401, detail: "token expired" });
+  });
+});
+
+describe("rejectCrossSite", () => {
+  const url = "https://photo-app.example.workers.dev/photo/abc/hide";
+  const post = (headers: Record<string, string>) => new Request(url, { method: "POST", headers });
+
+  it("lets GETs through whatever their origin", () => {
+    expect(rejectCrossSite(new Request(url, { headers: { Origin: "https://evil.example" } }))).toBeNull();
+  });
+  it("allows a same-origin POST", () => {
+    expect(rejectCrossSite(post({ Origin: "https://photo-app.example.workers.dev" }))).toBeNull();
+  });
+  it("refuses a POST from another site", () => {
+    expect(rejectCrossSite(post({ Origin: "https://evil.example" }))?.status).toBe(403);
+  });
+  it("refuses a POST with Origin null", () => {
+    expect(rejectCrossSite(post({ Origin: "null" }))?.status).toBe(403);
+  });
+  it("refuses a POST with no Origin that the browser marks cross-site", () => {
+    expect(rejectCrossSite(post({ "Sec-Fetch-Site": "cross-site" }))?.status).toBe(403);
+    expect(rejectCrossSite(post({ "Sec-Fetch-Site": "same-site" }))?.status).toBe(403);
+  });
+  it("allows a POST with no browser headers (curl, cron)", () => {
+    expect(rejectCrossSite(post({}))).toBeNull();
   });
 });
