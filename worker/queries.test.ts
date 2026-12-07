@@ -30,4 +30,10 @@ describe("albumKind", () => {
     expect(albumKind("שנת2019", "1998-01-01", "2024-01-01")).toBe("people");
     expect(albumKind("שנת 2019", "1998-01-01", "2024-01-01")).toBe("own");
   });
+
+  it("treats combining marks (niqqud, accents) as non-word, like Python", () => {
+    // A mark right after the year is a word boundary in Python, so the year counts.
+    expect(albumKind("2019\u05b8", "1998-01-01", "2024-01-01")).toBe("own");
+    expect(albumKind("Trip to\u0301x", null, null)).toBe("google");
+  });
 });

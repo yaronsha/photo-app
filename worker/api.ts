@@ -41,7 +41,7 @@ function json(body: unknown, status = 200): Response {
 
 /** A real calendar date in YYYY-MM-DD form, like Python's date.fromisoformat. */
 function isIsoDay(value: string): boolean {
-  if (!DAY_RE.test(value)) return false;
+  if (!DAY_RE.test(value) || value.startsWith("0000")) return false; // Python has no year 0
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
@@ -67,32 +67,36 @@ function decodeSegment(seg: string): string | null {
   }
 }
 
-type Route = (db: Db, url: URL, claims: Record<string, unknown>, env: ApiEnv) => Promise<Response>;
+type Handler = (db: Db, claims: Record<string, unknown>, env: ApiEnv) => Promise<Response>;
+// Matched by path alone; called after auth to read and validate the query
+// params (may throw HttpError) and return the DB work, so a bad param never
+// opens a database connection.
+type Route = (url: URL) => Handler;
 
 function matchRoute(request: Request, url: URL): Route | null {
   if (request.method !== "GET") return null;
   const path = url.pathname;
 
   if (path === "/api/albums") {
-    return async (db) => json(await listAlbums(db));
+    return () => async (db) => json(await listAlbums(db));
   }
   let m = ALBUM_PHOTOS_RE.exec(path);
   if (m) {
     const albumId = decodeSegment(m[1]);
     if (albumId === null) return null;
-    return async (db, u) => {
+    return (u) => {
       const day = u.searchParams.get("day") || null;
       if (day && !isIsoDay(day)) throw new HttpError(400, "invalid day: expected YYYY-MM-DD");
       const limit = intParam(u, "limit", 100, 1, 200);
       const offset = intParam(u, "offset", 0, 0);
-      return json(await albumPhotos(db, albumId, { day, limit, offset }));
+      return async (db) => json(await albumPhotos(db, albumId, { day, limit, offset }));
     };
   }
   m = ALBUM_RE.exec(path);
   if (m) {
     const albumId = decodeSegment(m[1]);
     if (albumId === null) return null;
-    return async (db) => {
+    return () => async (db) => {
       const album = await getAlbum(db, albumId);
       if (!album) throw new HttpError(404, "Album not found");
       return json(album);
@@ -102,7 +106,7 @@ function matchRoute(request: Request, url: URL): Route | null {
   if (m) {
     const photoId = decodeSegment(m[1]);
     if (photoId === null) return null;
-    return async (db, _u, claims, env) => {
+    return () => async (db, claims, env) => {
       const info = await photoInfo(db, photoId, isAdmin(claims, env));
       if (!info) throw new HttpError(404, "Photo not found");
       return json(info);
@@ -138,8 +142,16 @@ export async function handleApi(
   const auth = await verifyAuth(request, env);
   if (!auth.ok) return json({ detail: auth.detail }, auth.status);
 
+  let handler: Handler;
   try {
-    return await runDb((db) => route(db, url, auth.claims, env));
+    handler = route(url);
+  } catch (err) {
+    if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
+    throw err;
+  }
+
+  try {
+    return await runDb((db) => handler(db, auth.claims, env));
   } catch (err) {
     if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
     console.error(

@@ -76,10 +76,20 @@ describe("handleApi routing", () => {
   it("validates day, limit and offset on album photos", async () => {
     expect((await call("/api/albums/a/photos?day=2019-7-1")).res!.status).toBe(400);
     expect((await call("/api/albums/a/photos?day=2019-02-30")).res!.status).toBe(400);
+    expect((await call("/api/albums/a/photos?day=0000-01-01")).res!.status).toBe(400);
     expect((await call("/api/albums/a/photos?limit=0")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?limit=201")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?limit=abc")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?offset=-1")).res!.status).toBe(422);
+  });
+
+  it("rejects bad params without opening a database connection", async () => {
+    const runDb = vi.fn();
+    const res = await handleApi(
+      new Request(ORIGIN + "/api/albums/a/photos?limit=0"), env, ctx, forward, runDb,
+    );
+    expect(res!.status).toBe(422);
+    expect(runDb).not.toHaveBeenCalled();
   });
 
   it("passes limit + 1 and offset to the album photos query", async () => {

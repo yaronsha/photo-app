@@ -11,7 +11,9 @@ export type AlbumKind = "own" | "google" | "people";
 // Python's \b is Unicode-aware and JS's (even with /u) is ASCII-only, so the
 // word boundaries are spelled out with Unicode classes: a title like
 // "Trip toאילת" must not match here when it doesn't match in Python.
-const WORD = String.raw`[\p{L}\p{N}\p{M}_]`;
+// Python's \w is "str.isalnum() or _", which leaves out combining marks
+// (Hebrew niqqud, accents), so \p{M} is deliberately not in the class.
+const WORD = String.raw`[\p{L}\p{N}_]`;
 const GOOGLE_TITLE = new RegExp(
   String.raw`^(spotlight on|trip to|weekend in)(?!${WORD})|^\S+ & \S+$`,
   "iu",

@@ -6,7 +6,7 @@ Schema initialized on startup. Thumbnail cache dir created on startup.
 
 ## Where each endpoint runs (JavaScript port in progress)
 
-The API is moving from the Python container into the Cloudflare Worker, one group of endpoints at a time. Endpoints marked **Worker** below are answered by `worker/api.ts` (SQL in `worker/queries.ts`) when the Worker has a `HYPERDRIVE` binding; without one they still go to the container. Responses and error bodies (`{"detail": ...}`) are the same on both paths, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`).
+The API is moving from the Python container into the Cloudflare Worker, one group of endpoints at a time. Endpoints marked **Worker** below are answered by `worker/api.ts` (SQL in `worker/queries.ts`) when the Worker has a `HYPERDRIVE` binding; without one they still go to the container. Responses and error bodies (`{"detail": "..."}`) are the same on both paths, except 422 validation errors (bad `limit`/`offset`), where the Worker's `detail` is a plain message instead of FastAPI's list of error objects, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`).
 
 - Worker responses carry `X-Api-Backend: worker`.
 - A request with `X-Api-Backend: container` skips the Worker path (side-by-side checks).
