@@ -37,10 +37,26 @@ const CONTENT_TYPES: Record<string, string> = {
   mov: "video/quicktime",
 };
 
-function contentTypeFor(key: string, stored?: string): string {
-  if (stored) return stored;
+/** Originals are served from the app's own origin, so never trust a stored
+ *  type that a browser could run (text/html, image/svg+xml): only image/* and
+ *  video/* from R2 metadata, else the extension map. */
+export function contentTypeFor(key: string, stored?: string): string {
+  const t = stored?.toLowerCase().split(";")[0].trim();
+  if (t && /^(image|video)\/[a-z0-9.+-]+$/.test(t) && !t.startsWith("image/svg")) return t;
   const ext = key.split(".").pop()?.toLowerCase() ?? "";
   return CONTENT_TYPES[ext] ?? "application/octet-stream";
+}
+
+/** The inclusive byte span R2 actually returned for a range. R2Range is
+ *  {offset, length?}, {offset?, length} or {suffix}, and a length past the
+ *  end is cut short, so clamp to the object size. */
+export function rangeBounds(range: R2Range, size: number): { start: number; end: number } {
+  if ("suffix" in range && range.suffix !== undefined) {
+    return { start: Math.max(0, size - range.suffix), end: size - 1 };
+  }
+  const start = "offset" in range && range.offset !== undefined ? range.offset : 0;
+  const length = "length" in range && range.length !== undefined ? range.length : size - start;
+  return { start, end: Math.min(size, start + length) - 1 };
 }
 
 /** GET /photo/{id}: the original bytes, streamed from R2. Python answered
@@ -62,10 +78,11 @@ export async function servePhoto(
   checkKey(row.storage_path);
   const key = row.storage_path as string;
 
-  const obj = await bucket.get(key, { range: request.headers });
+  const obj = await bucket.get(key, { range: request.headers, onlyIf: request.headers });
   if (obj === null) throw new PhotoError(404, "Photo bytes not found");
 
   const headers = new Headers();
+  headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Content-Type", contentTypeFor(key, obj.httpMetadata?.contentType));
   headers.set("ETag", obj.httpEtag);
   headers.set("Accept-Ranges", "bytes");
@@ -73,13 +90,14 @@ export async function servePhoto(
   headers.set("Cache-Control", row.hidden_at !== null ? "private, no-store" : "private, max-age=3600");
   headers.set("X-Api-Backend", "worker");
 
+  // A failed precondition (If-None-Match matched) comes back with no body.
+  if (!("body" in obj) || !obj.body) return new Response(null, { status: 304, headers });
+
   const range = (obj as R2ObjectBody & { range?: R2Range }).range;
   if (range && request.headers.has("Range")) {
-    const offset = "offset" in range && range.offset !== undefined ? range.offset : 0;
-    const length =
-      "length" in range && range.length !== undefined ? range.length : obj.size - offset;
-    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${obj.size}`);
-    headers.set("Content-Length", String(length));
+    const { start, end } = rangeBounds(range, obj.size);
+    headers.set("Content-Range", `bytes ${start}-${end}/${obj.size}`);
+    headers.set("Content-Length", String(end - start + 1));
     return new Response(obj.body, { status: 206, headers });
   }
   headers.set("Content-Length", String(obj.size));

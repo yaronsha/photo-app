@@ -33,6 +33,9 @@ const PHOTO_INFO_RE = /^\/photo\/([^/]+)\/info$/;
 const PHOTO_RE = /^\/photo\/([^/]+)$/;
 const HIDE_RE = /^\/photo\/([^/]+)\/(hide|unhide)$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+// Photo ids are sha256[:16] (the same check as thumb.ts). Ids reach R2 keys
+// and cache keys, so anything else is turned away before any lookup.
+const PHOTO_ID_RE = /^[0-9a-f]{16}$/;
 
 class HttpError extends Error {
   constructor(public status: number, public detail: string) {
@@ -81,10 +84,14 @@ type Handler = (
   env: ApiEnv,
   extra: { ctx: ExecutionContext; request: Request; url: URL },
 ) => Promise<Response>;
-// Matched by path alone; called after auth to read and validate the query
-// params (may throw HttpError) and return the DB work, so a bad param never
-// opens a database connection.
-type Route = (url: URL) => Handler;
+// Matched by path alone; called after auth to check the caller and read and
+// validate the query params (may throw HttpError), then return the DB work.
+// So a bad param or a non-admin never opens a database connection.
+type Route = (url: URL, claims: Record<string, unknown>, env: ApiEnv) => Handler;
+
+function checkPhotoId(photoId: string): void {
+  if (!PHOTO_ID_RE.test(photoId)) throw new HttpError(404, "Photo not found");
+}
 
 function matchRoute(request: Request, url: URL, env: ApiEnv): Route | null {
   const path = url.pathname;
@@ -95,10 +102,12 @@ function matchRoute(request: Request, url: URL, env: ApiEnv): Route | null {
     const photoId = decodeSegment(h[1]);
     if (photoId === null) return null;
     const hide = h[2] === "hide";
-    return () => async (db, claims, e, { ctx, url: u }) => {
+    return (_u, claims, e) => {
       if (!isAdmin(claims, e)) throw new HttpError(403, "admin only");
+      checkPhotoId(photoId);
       const email = typeof claims.email === "string" ? claims.email : null;
-      return json(await setHidden(db, e.R2_THUMBS, ctx, u.origin, photoId, hide, email));
+      return async (db, _c, env2, { ctx, url: u }) =>
+        json(await setHidden(db, env2.R2_THUMBS, ctx, u.origin, photoId, hide, email));
     };
   }
   if (request.method !== "GET") return null;
@@ -143,8 +152,11 @@ function matchRoute(request: Request, url: URL, env: ApiEnv): Route | null {
     const photoId = decodeSegment(m[1]);
     if (photoId === null) return null;
     const bucket = env.R2_THUMBS;
-    return () => async (db, claims, e, { request: req }) =>
-      servePhoto(db, bucket, photoId, isAdmin(claims, e), req);
+    return () => {
+      checkPhotoId(photoId);
+      return async (db, claims, e, { request: req }) =>
+        servePhoto(db, bucket, photoId, isAdmin(claims, e), req);
+    };
   }
   return null;
 }
@@ -178,7 +190,7 @@ export async function handleApi(
 
   let handler: Handler;
   try {
-    handler = route(url);
+    handler = route(url, auth.claims, env);
   } catch (err) {
     if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
     throw err;

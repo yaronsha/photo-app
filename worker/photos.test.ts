@@ -8,7 +8,7 @@ vi.mock("./auth", () => ({
 }));
 
 const { handleApi } = await import("./api");
-const { checkKey, pythonUtcNow, PhotoError } = await import("./photos");
+const { checkKey, contentTypeFor, pythonUtcNow, rangeBounds, PhotoError } = await import("./photos");
 import type { Db } from "./db";
 
 const ORIGIN = "https://app.example";
@@ -18,17 +18,32 @@ function makeCtx() {
   return { waitUntil: vi.fn() } as unknown as ExecutionContext & { waitUntil: ReturnType<typeof vi.fn> };
 }
 
+// Like R2: a Range header becomes an R2Range ({offset,length} or {suffix}),
+// a length past the end is cut short, and a matching If-None-Match gives an
+// object with no body.
+function parseRange(h: string | null): R2Range | undefined {
+  const m = h && /^bytes=(\d*)-(\d*)$/.exec(h);
+  if (!m) return undefined;
+  if (m[1] === "") return { suffix: Number(m[2]) };
+  const offset = Number(m[1]);
+  return m[2] === "" ? { offset } : { offset, length: Number(m[2]) - offset + 1 };
+}
+
 function makeBucket(objects: Record<string, { body: string; type?: string }>) {
   return {
-    get: vi.fn(async (key: string) => {
+    get: vi.fn(async (key: string, opts?: { range?: Headers; onlyIf?: Headers }) => {
       const o = objects[key];
       if (!o) return null;
-      return {
-        body: o.body,
+      const meta = {
         size: o.body.length,
         httpEtag: '"etag"',
         httpMetadata: o.type ? { contentType: o.type } : {},
       };
+      if (opts?.onlyIf?.get("If-None-Match") === '"etag"') return meta;
+      const range = parseRange(opts?.range?.get("Range") ?? null);
+      if (!range) return { ...meta, body: o.body };
+      const { start, end } = rangeBounds(range, o.body.length);
+      return { ...meta, range, body: o.body.slice(start, end + 1) };
     }),
     delete: vi.fn(async () => undefined),
   };
@@ -110,6 +125,60 @@ describe("GET /photo/{id}", () => {
     expect(bucket.get).not.toHaveBeenCalled();
   });
 
+  const ranged = async (range: string) => {
+    const bucket = makeBucket({ "photos/v.mov": { body: "0123456789", type: "video/quicktime" } });
+    const { runDb } = fakeDb(() => [{ storage_path: "photos/v.mov", hidden_at: null }]);
+    const req = new Request(`${ORIGIN}/photo/${ID}`, { headers: { Range: range } });
+    return (await handleApi(req, env(bucket), makeCtx(), forward, runDb))!;
+  };
+
+  it("answers byte ranges with the span R2 actually returned", async () => {
+    for (const [range, cr, body] of [
+      ["bytes=2-4", "bytes 2-4/10", "234"],
+      ["bytes=-3", "bytes 7-9/10", "789"],
+      ["bytes=6-", "bytes 6-9/10", "6789"],
+      ["bytes=8-50", "bytes 8-9/10", "89"],
+      ["bytes=-50", "bytes 0-9/10", "0123456789"],
+    ]) {
+      const res = await ranged(range);
+      expect(res.status, range).toBe(206);
+      expect(res.headers.get("Content-Range"), range).toBe(cr);
+      expect(res.headers.get("Content-Length"), range).toBe(String(body.length));
+      expect(await res.text(), range).toBe(body);
+    }
+  });
+
+  it("answers 304 when If-None-Match matches", async () => {
+    const bucket = makeBucket({ "photos/a.jpg": { body: "x", type: "image/jpeg" } });
+    const { runDb } = fakeDb(() => [{ storage_path: "photos/a.jpg", hidden_at: null }]);
+    const req = new Request(`${ORIGIN}/photo/${ID}`, { headers: { "If-None-Match": '"etag"' } });
+    const res = await handleApi(req, env(bucket), makeCtx(), forward, runDb);
+    expect(res!.status).toBe(304);
+    expect(res!.headers.get("ETag")).toBe('"etag"');
+  });
+
+  it("sends nosniff and never a script-capable stored type", async () => {
+    const bucket = makeBucket({
+      "photos/a.jpg": { body: "x", type: "text/html" },
+      "photos/b.png": { body: "x", type: "image/svg+xml" },
+    });
+    for (const [path, want] of [["photos/a.jpg", "image/jpeg"], ["photos/b.png", "image/png"]]) {
+      const { runDb } = fakeDb(() => [{ storage_path: path, hidden_at: null }]);
+      const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+      expect(res!.headers.get("Content-Type")).toBe(want);
+      expect(res!.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    }
+  });
+
+  it("404s an id that isn't 16 hex characters, with no database work", async () => {
+    const runDb = vi.fn();
+    for (const bad of ["abc", "..%2Fsecret", "0011223344556677z"]) {
+      const res = await handleApi(new Request(`${ORIGIN}/photo/${bad}`), env(makeBucket({})), makeCtx(), forward, runDb);
+      expect(res!.status, bad).toBe(404);
+    }
+    expect(runDb).not.toHaveBeenCalled();
+  });
+
   it("goes to the container when there is no R2 binding", async () => {
     const { runDb } = fakeDb(() => []);
     const res = await handleApi(
@@ -122,13 +191,21 @@ describe("GET /photo/{id}", () => {
 describe("POST /photo/{id}/hide and /unhide", () => {
   const post = (action: string) => new Request(`${ORIGIN}/photo/${ID}/${action}`, { method: "POST" });
 
-  it("refuses non-admins before touching the database", async () => {
+  it("refuses non-admins before opening a database connection", async () => {
     authState.admin = false;
-    const { calls, runDb } = fakeDb(() => []);
+    const runDb = vi.fn();
     const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
     expect(res!.status).toBe(403);
     expect(await res!.json()).toEqual({ detail: "admin only" });
-    expect(calls).toHaveLength(0);
+    expect(runDb).not.toHaveBeenCalled();
+  });
+
+  it("404s a malformed id before opening a database connection", async () => {
+    const runDb = vi.fn();
+    const req = new Request(`${ORIGIN}/photo/..%2Fx/hide`, { method: "POST" });
+    const res = await handleApi(req, { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
+    expect(res!.status).toBe(404);
+    expect(runDb).not.toHaveBeenCalled();
   });
 
   it("hides: one UPDATE, deletes the stored thumb, purges the edge cache", async () => {
@@ -194,6 +271,13 @@ describe("helpers", () => {
     expect(() => checkKey("photos/2019/a.jpg")).not.toThrow();
     expect(() => checkKey(null)).toThrow(PhotoError);
     expect(() => checkKey("")).toThrow(PhotoError);
+  });
+
+  it("contentTypeFor only trusts image/* and video/* (not SVG)", () => {
+    expect(contentTypeFor("photos/a.jpg", "image/jpeg; charset=x")).toBe("image/jpeg");
+    expect(contentTypeFor("photos/a.mp4", "video/mp4")).toBe("video/mp4");
+    expect(contentTypeFor("photos/a.jpg", "text/html")).toBe("image/jpeg");
+    expect(contentTypeFor("photos/a", "image/svg+xml")).toBe("application/octet-stream");
   });
 
   it("pythonUtcNow keeps Python's isoformat shape", () => {
