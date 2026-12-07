@@ -210,7 +210,7 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `R2_BUCKET` | — | Required when `STORAGE_BACKEND=r2` |
 | `ENV_FILE` | _(none)_ | Path to env file to load (e.g. `.env.local`). No file is loaded if unset — set explicitly, never rely on `.env` auto-loading |
 | `VECTOR_BACKEND` | `chroma` | `chroma` (local ChromaDB) or `pgvector` (Postgres + pgvector) |
-| `THUMB_GEN_CONCURRENCY` | `2` | How many on-demand thumbnails the API decodes at once (`/thumb/{id}` when the thumb isn't stored yet). Keeps a page of missing thumbs from running the container out of memory |
+| `THUMB_GEN_CONCURRENCY` | `2` | How many on-demand thumbnails the API decodes at once (`/thumb/{id}` when the thumb isn't stored yet). Keeps a page of missing thumbs from running the container out of memory. Values below 1 count as 1; a non-number falls back to 2 |
 | `DATABASE_URL` | SQLite path | Postgres URL for app connections (pooler-safe) |
 | `DATABASE_URL_DIRECT` | — | Direct Postgres URL for Alembic migrations (bypasses PgBouncer). Also a Workers Builds build secret: `scripts/deploy.sh` migrates prod with it before every deploy |
 | `OPENAI_API_KEY` | — | Required for caption + embed steps |

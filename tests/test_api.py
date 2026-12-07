@@ -194,6 +194,7 @@ def test_make_thumb_large_jpeg_small_and_upright():
 def test_concurrent_thumb_requests_decode_a_few_at_a_time(tmp_env, client, monkeypatch):
     import threading
     import time
+    from concurrent.futures import ThreadPoolExecutor
 
     import app.api.main as main_mod
 
@@ -211,7 +212,7 @@ def test_concurrent_thumb_requests_decode_a_few_at_a_time(tmp_env, client, monke
         with lock:
             running += 1
             peak = max(peak, running)
-        time.sleep(0.05)
+        time.sleep(0.2)
         try:
             return real(src)
         finally:
@@ -219,19 +220,15 @@ def test_concurrent_thumb_requests_decode_a_few_at_a_time(tmp_env, client, monke
                 running -= 1
 
     monkeypatch.setattr(main_mod, "_make_thumb", slow_make_thumb)
-    statuses = []
-    threads = [
-        threading.Thread(target=lambda p=pid: statuses.append(
-            client.get(f"/thumb/{p}", follow_redirects=False).status_code))
-        for pid in ids
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    # Entering the client runs every request on one event loop, like uvicorn
+    # does (without it, TestClient starts a new loop per request).
+    with client, ThreadPoolExecutor(max_workers=len(ids)) as pool:
+        statuses = list(pool.map(
+            lambda p: client.get(f"/thumb/{p}", follow_redirects=False).status_code, ids))
 
     assert statuses == [302] * 6
-    assert peak <= 2
+    # Exactly the limit: never more, and the limit really lets two run together.
+    assert peak == main_mod._THUMB_GEN_CONCURRENCY == 2
 
 
 def test_search_excludes_documents_by_default(tmp_env, client):

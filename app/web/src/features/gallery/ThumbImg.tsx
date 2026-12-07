@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-const RETRY_DELAY_MS = 2000;
+/** Wait 1.5–3 s before the retry, spread out so a failed batch doesn't come back all at once. */
+function retryDelayMs() {
+  return 1500 + Math.random() * 1500;
+}
 
 /**
  * Thumbnail <img> that survives a failed load. Thumbs not stored yet are made
@@ -8,7 +11,12 @@ const RETRY_DELAY_MS = 2000;
  * retries once after a short wait, then shows a quiet placeholder instead of
  * the browser's broken-image icon with the caption spilled over the tile.
  */
-export function ThumbImg({
+export function ThumbImg(props: { src: string; alt: string; className?: string }) {
+  // Keyed by src so a new photo starts fresh (attempt 0, no pending retry).
+  return <ThumbImgInner key={props.src} {...props} />;
+}
+
+function ThumbImgInner({
   src,
   alt,
   className = '',
@@ -18,14 +26,23 @@ export function ThumbImg({
   className?: string;
 }) {
   const [attempt, setAttempt] = useState(0); // 0 first try, 1 retry, 2 gave up
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => setAttempt(0), [src]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   if (attempt === 2) {
+    // Decorative thumbs (alt="") stay hidden from screen readers.
+    const a11y = alt
+      ? { role: 'img' as const, 'aria-label': alt }
+      : { 'aria-hidden': true as const };
     return (
       <div
-        role="img"
-        aria-label={alt || 'Photo could not be loaded'}
+        {...a11y}
         className={`flex items-center justify-center bg-surface-container-high text-outline ${className}`}
       >
         <span className="material-symbols-outlined text-[28px]" aria-hidden="true">image</span>
@@ -43,8 +60,15 @@ export function ThumbImg({
       // Keep a failed image's alt text from overflowing the tile.
       className={`overflow-hidden text-[0px] ${className}`}
       onError={() => {
-        if (attempt === 0) setTimeout(() => setAttempt(a => (a === 0 ? 1 : a)), RETRY_DELAY_MS);
-        else setAttempt(2);
+        if (attempt === 0) {
+          if (timer.current) return;
+          timer.current = setTimeout(() => {
+            timer.current = null;
+            setAttempt(1);
+          }, retryDelayMs());
+        } else {
+          setAttempt(2);
+        }
       }}
     />
   );
