@@ -37,7 +37,7 @@ describe("handleApi routing", () => {
   });
 
   it("steps aside for paths it doesn't own", async () => {
-    for (const path of ["/search?q=x", "/photo/0011223344556677", "/api/me", "/thumb/0011223344556677"]) {
+    for (const path of ["/search?q=x", "/photo/0011223344556677", "/thumb/0011223344556677"]) {
       expect((await call(path)).res).toBeNull();
     }
   });
@@ -49,6 +49,20 @@ describe("handleApi routing", () => {
   it("lets X-Api-Backend: container force the Python path", async () => {
     const { res } = await call("/api/albums", { headers: { "X-Api-Backend": "container" } });
     expect(res).toBeNull();
+  });
+
+  it("serves /api/me and /auth/exchange from the token alone", async () => {
+    let { res, calls } = await call("/api/me");
+    // Auth disabled: claims are {} and everyone is admin, like require_auth.
+    expect(await res!.json()).toEqual({ email: null, sub: null, auth_enabled: false, is_admin: true });
+    expect(res!.headers.get("X-Api-Backend")).toBe("worker");
+    expect(calls).toHaveLength(0);
+    ({ res, calls } = await call("/auth/exchange", { method: "POST" }));
+    expect(await res!.json()).toEqual({ ok: true, email: null });
+    expect(calls).toHaveLength(0);
+    // Wrong methods stay with the container (FastAPI's 405).
+    expect((await call("/api/me", { method: "POST" })).res).toBeNull();
+    expect((await call("/auth/exchange")).res).toBeNull();
   });
 
   it("serves /people from config.json without touching the database", async () => {

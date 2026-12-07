@@ -1,7 +1,9 @@
 import { Container, getContainer } from "@cloudflare/containers";
 import { handleApi } from "./api";
 import { handleHide, handleThumb } from "./thumb";
-import { authMode, rejectCrossSite } from "./auth";
+import { authMode, isAdmin, rejectCrossSite } from "./auth";
+import { withDb } from "./db";
+import { thumbOnMiss } from "./thumbgen";
 
 // Secrets to bridge from Worker env into the container sandbox.
 // The container only sees Dockerfile ENV + this.envVars — Worker secrets are not
@@ -55,8 +57,13 @@ export default {
     const crossSite = rejectCrossSite(request);
     if (crossSite) return crossSite;
     if (url.pathname.startsWith("/thumb/")) {
-      return handleThumb(request, env, ctx, (req) =>
-        getContainer(env.API_CONTAINER, "api").fetch(req),
+      return handleThumb(
+        request,
+        env,
+        ctx,
+        (req) => getContainer(env.API_CONTAINER, "api").fetch(req),
+        (id, claims) =>
+          thumbOnMiss(env, ctx, url.origin, id, isAdmin(claims, env), (fn) => withDb(env, ctx, fn)),
       );
     }
 

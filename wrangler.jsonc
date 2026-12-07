@@ -37,6 +37,12 @@
   // --caching-disabled (hide/unhide must show at once) against the Supabase
   // session pooler. Removing this binding sends every API call back to the
   // container.
+  // Cloudflare Images, to make a thumbnail the Worker doesn't have in R2
+  // (worker/thumbgen.ts). Reads HEIC and applies EXIF orientation. Billed
+  // per unique transformation; misses are rare because the indexer stores
+  // every thumb at import.
+  "images": { "binding": "IMAGES" },
+
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "926d49cf41694bc7973ef3ec13c25693" }
   ],

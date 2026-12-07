@@ -1,6 +1,7 @@
 // Serve /thumb/{id} from R2 + edge cache in the Worker isolate.
 //
-// Flow: auth → caches.default.match → R2_THUMBS.get → container fallthrough
+// Flow: auth → caches.default.match → R2_THUMBS.get → make it on a miss
+// (thumbgen.ts) → container fallthrough
 // Auth runs before any cache read so cached bytes can't leak unauthenticated.
 import { verifyAuth, type AuthEnv } from "./auth";
 
@@ -46,6 +47,9 @@ export async function handleThumb(
   env: ThumbEnv,
   ctx: ExecutionContext,
   forwardToContainer: (request: Request) => Response | Promise<Response>,
+  // Makes a missing thumb on the Worker (thumbgen.ts); null = let the
+  // container make it.
+  onMiss?: (id: string, claims: Record<string, unknown>) => Promise<Response | null>,
 ): Promise<Response> {
   const auth = await verifyAuth(request, env);
   if (!auth.ok) {
@@ -65,8 +69,9 @@ export async function handleThumb(
 
   const obj = await env.R2_THUMBS.get(`thumbs/${id}.jpg`);
   if (obj === null) {
-    // Not in R2 yet — fall through to container for on-demand generation. Don't cache the 302.
-    return forwardToContainer(request);
+    // Not in R2 yet: make it here, else on the container. Don't cache the 302.
+    const made = onMiss ? await onMiss(id, auth.claims) : null;
+    return made ?? forwardToContainer(request);
   }
 
   const response = new Response(obj.body, {
