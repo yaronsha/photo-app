@@ -8,21 +8,22 @@
   "vars": {
     "R2_BUCKET": "shapira-photos-prod",
     "SUPABASE_URL": "https://fabwkemyxbcyisouswfv.supabase.co",
-    // Required for the Supabase login. Under Cloudflare Access the Access
-    // policy's email list is the allowlist; remove this when Access is turned
-    // on (if left set, it is still enforced as a backstop).
-    "ALLOWED_EMAILS": "yaron.shapira7@gmail.com,avish63@gmail.com,noa0098@gmail.com,etish65@gmail.com",
+    // Sign-in allowlist: the Cloudflare Access "Family" email List (Zero Trust
+    // > Reusable components > Lists), used by the "Family" Access policy.
+    // ALLOWED_EMAILS is not set: under Access it would only be a backstop, and
+    // it is required again only if you roll back to the Supabase login.
     // Who can hide/unhide photos in the web UI. Admins must also be able to sign
     // in: on the Access "Family" list (Access) or in ALLOWED_EMAILS (Supabase).
     // Empty = nobody. Enforced by the container API, not the UI.
     "ADMIN_EMAILS": "yaron.shapira7@gmail.com",
     // Deployed Worker must never run open: with no sign-in configured (or a
     // half-set Access config) every request is denied instead.
-    "REQUIRE_AUTH": "true"
-    // Cloudflare Access: set both to switch sign-in from Supabase to Access
-    // (Google + emailed one-time PIN). See docs/migration/auth.md.
-    // "ACCESS_TEAM_DOMAIN": "<team>.cloudflareaccess.com",
-    // "ACCESS_AUD": "<application audience tag>[,<preview app tag>]"
+    "REQUIRE_AUTH": "true",
+    // Cloudflare Access sign-in (Google + emailed one-time PIN). See
+    // docs/migration/auth.md. ACCESS_AUD may list several app tags, comma
+    // separated (e.g. a preview app), each guarded by only the Family list.
+    "ACCESS_TEAM_DOMAIN": "yaron-shapira7.cloudflareaccess.com",
+    "ACCESS_AUD": "e304bb39ff0c77ccf4f9d755ae2bf90eebc9f3a5d83d8cd352c79181d7279987"
   },
 
   // Real R2 binding so the Worker can serve /thumb/* straight from the bucket
