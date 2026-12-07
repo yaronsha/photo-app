@@ -28,6 +28,14 @@
     { "binding": "R2_THUMBS", "bucket_name": "shapira-photos-prod" }
   ],
 
+  // Postgres for the Worker-side API (worker/db.ts). Created with
+  // --caching-disabled (hide/unhide must show at once) against the Supabase
+  // session pooler. Removing this binding sends every API call back to the
+  // container.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "926d49cf41694bc7973ef3ec13c25693" }
+  ],
+
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
