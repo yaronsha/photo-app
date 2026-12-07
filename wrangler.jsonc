@@ -14,7 +14,7 @@
     // it is required again only if you roll back to the Supabase login.
     // Who can hide/unhide photos in the web UI. Admins must also be able to sign
     // in: on the Access "Family" list (Access) or in ALLOWED_EMAILS (Supabase).
-    // Empty = nobody. Enforced by the container API, not the UI.
+    // Empty = nobody. Enforced server-side (Worker and container), not by the UI.
     "ADMIN_EMAILS": "yaron.shapira7@gmail.com",
     // Deployed Worker must never run open: with no sign-in configured (or a
     // half-set Access config) every request is denied instead.

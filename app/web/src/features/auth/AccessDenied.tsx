@@ -1,7 +1,8 @@
 import { signOut } from '../../lib/session';
 
-/** Shown when a user authenticates with Google but their email is not in the
- *  server's ALLOWED_EMAILS list (backend returns 403). The data is already
+/** Shown when a user signs in but the server refuses their email (backend
+ *  returns 403: not in ALLOWED_EMAILS under Supabase, or an Access token
+ *  without an email). The data is already
  *  protected server-side; this just replaces the empty app shell with a clear
  *  "not authorized" message and a way back to the login screen. */
 export function AccessDenied({ email }: { email?: string }) {
