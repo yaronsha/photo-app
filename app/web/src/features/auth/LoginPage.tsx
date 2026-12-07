@@ -8,6 +8,7 @@ import { EmailCodeSignIn } from './EmailCodeSignIn';
 // from the URL on load.
 const REDIRECT_MESSAGES = {
   denied: 'Sign-in was cancelled.',
+  expired: 'That sign-in link has expired or was already used. Ask for a new code.',
   failed: 'Sign-in failed. Please try again.',
 } as const;
 

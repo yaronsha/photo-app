@@ -20,9 +20,11 @@ export default defineConfig({
     {
       // Second dev server with auth turned on, for the login-page specs.
       // supabase.test never resolves: the specs mock every Supabase call.
-      command: 'npm run dev -- --port 5174 --strictPort',
-      url: 'http://localhost:5174',
-      reuseExistingServer: true,
+      // Uncommon port, and never reused: a plain `npm run dev` that drifted
+      // off a busy 5173 must not be mistaken for this auth-enabled server.
+      command: 'npm run dev -- --port 5199 --strictPort',
+      url: 'http://localhost:5199',
+      reuseExistingServer: false,
       timeout: 30000,
       cwd: here,
       env: {
@@ -40,7 +42,7 @@ export default defineConfig({
     {
       name: 'auth-enabled',
       testMatch: /auth-enabled\/.*\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:5174' },
+      use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:5199' },
     },
   ],
 });

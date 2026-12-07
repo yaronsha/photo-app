@@ -10,7 +10,7 @@
 // We scrub those keys from the URL on load and expose a generic,
 // detail-free status for the UI. We never surface `error_description`.
 
-export type AuthRedirectError = 'none' | 'denied' | 'failed';
+export type AuthRedirectError = 'none' | 'denied' | 'expired' | 'failed';
 
 const ERROR_KEYS = ['error', 'error_code', 'error_description'] as const;
 
@@ -39,7 +39,11 @@ export function captureAndScrubAuthRedirect(): void {
   const rawError = search.get('error') ?? hash.get('error');
   if (!rawError) return;
 
-  status = rawError === 'access_denied' ? 'denied' : 'failed';
+  const errorCode = search.get('error_code') ?? hash.get('error_code');
+  // An expired or already-used emailed sign-in link comes back as
+  // access_denied + otp_expired; that isn't the user cancelling.
+  if (errorCode === 'otp_expired') status = 'expired';
+  else status = rawError === 'access_denied' ? 'denied' : 'failed';
 
   for (const key of ERROR_KEYS) {
     search.delete(key);

@@ -101,6 +101,16 @@ uv run pytest -k "person"           # by name
 
 `tests/conftest.py` provides shared fixtures (`tmp_env`, `make_png`, `write_config`) — use them in new test files.
 
+Browser (Playwright) tests live in `app/web/e2e/`:
+
+```bash
+cd app/web
+npx playwright test                           # all
+npx playwright test --project auth-enabled    # login-page specs only
+```
+
+The run starts two Vite dev servers: `:5173` with auth off (most specs, project `chromium`), and `:5199` with fake `VITE_SUPABASE_*` values so the login page renders (project `auth-enabled`, specs in `e2e/auth-enabled/`, every Supabase call mocked). Port 5199 is never reused from an already-running server.
+
 ### Continuous Integration
 
 GitHub Actions runs the full test suite on every push to `main` and every pull request. Workflow: [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).

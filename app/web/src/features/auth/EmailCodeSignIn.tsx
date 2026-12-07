@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabase } from '../../lib/supabase';
 
 // Passwordless sign-in with a one-time code sent by email (Supabase email OTP).
@@ -33,15 +34,22 @@ export function EmailCodeSignIn() {
     if (!addr) return;
     setBusy(true);
     setError(null);
-    // The result is deliberately ignored. Every outcome, including "no such
-    // user" (422) and the per-user 60-second resend limit (429, which only
-    // existing accounts can hit), moves on to the same code step. Showing
-    // any of them would tell a visitor which addresses have accounts.
-    await supabase.auth.signInWithOtp({
+    const { error } = await supabase.auth.signInWithOtp({
       email: addr,
       options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
     });
     setBusy(false);
+    // Only a failure to reach Supabase at all (network error, or a 502/503/504
+    // from the gateway) gets its own message: it happens the same way for
+    // every address. Every answer Supabase itself gives moves on to the same
+    // code step, including "no such user" (422), the per-user 60-second
+    // resend limit (429, which only existing accounts can hit) and a 500 from
+    // a failed email send (also only for existing accounts). Showing any of
+    // those would tell a visitor which addresses have accounts.
+    if (error && isAuthRetryableFetchError(error)) {
+      setError("Couldn't send a code right now. Try again.");
+      return;
+    }
     setEmail(addr);
     setCode('');
     setStep('code');

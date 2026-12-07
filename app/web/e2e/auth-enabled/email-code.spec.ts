@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 
-// Runs against the auth-enabled dev server (port 5174, VITE_SUPABASE_URL =
+// Runs against the auth-enabled dev server (port 5199, VITE_SUPABASE_URL =
 // https://supabase.test). Every Supabase Auth call is mocked here, so this
 // checks the login page's email-code flow, not Supabase itself.
 
@@ -40,7 +40,7 @@ interface Calls {
 
 async function mockBackend(
   page: Page,
-  opts: { otpStatus?: number; verifyOk?: boolean } = {},
+  opts: { otpStatus?: number; otpNetworkError?: boolean; verifyOk?: boolean } = {},
 ): Promise<Calls> {
   const calls: Calls = { otp: [], verify: [] };
   // Catch-all for anything else on the fake Supabase host. Registered first
@@ -48,6 +48,10 @@ async function mockBackend(
   await page.route(`${SUPABASE}/**`, (route) => route.fulfill({ json: {} }));
   await page.route(`${SUPABASE}/auth/v1/otp**`, async (route: Route) => {
     calls.otp.push(route.request().postDataJSON());
+    if (opts.otpNetworkError) {
+      await route.abort('internetdisconnected');
+      return;
+    }
     const status = opts.otpStatus ?? 200;
     await route.fulfill(
       status === 200
@@ -123,4 +127,31 @@ test.describe('email code sign-in', () => {
     await expect(page.getByRole('alert')).toHaveText('That code is wrong or has expired.');
     await expect(page.locator('body')).not.toContainText('Token has expired');
   });
+
+  test('a failed email send (500) also goes to the code step', async ({ page }) => {
+    // Supabase only tries to send for existing accounts, so a send failure
+    // must look the same as success.
+    await mockBackend(page, { otpStatus: 500 });
+    await page.goto('/');
+    await page.getByRole('textbox', { name: 'Or get a sign-in code by email' }).fill(EMAIL);
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await expect(page.getByText('we sent it a sign-in code')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('says so when Supabase cannot be reached', async ({ page }) => {
+    await mockBackend(page, { otpNetworkError: true });
+    await page.goto('/');
+    await page.getByRole('textbox', { name: 'Or get a sign-in code by email' }).fill(EMAIL);
+    await page.getByRole('button', { name: 'Email me a code' }).click();
+    await expect(page.getByRole('alert')).toHaveText("Couldn't send a code right now. Try again.");
+    await expect(page.getByRole('textbox', { name: 'Sign-in code', exact: true })).toHaveCount(0);
+  });
+});
+
+test('an expired emailed link says it expired, not cancelled', async ({ page }) => {
+  await mockBackend(page);
+  await page.goto('/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  await expect(page.getByRole('alert')).toHaveText(/link has expired or was already used/);
+  expect(page.url()).not.toContain('otp_expired');
 });
