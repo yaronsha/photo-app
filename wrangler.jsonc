@@ -9,7 +9,14 @@
     "ALLOWED_EMAILS": "yaron.shapira7@gmail.com,avish63@gmail.com,noa0098@gmail.com,etish65@gmail.com",
     // Who can hide/unhide photos in the web UI (subset of ALLOWED_EMAILS).
     // Empty = nobody. Enforced by the container API, not the UI.
-    "ADMIN_EMAILS": "yaron.shapira7@gmail.com"
+    "ADMIN_EMAILS": "yaron.shapira7@gmail.com",
+    // Deployed Worker must never run open: with no sign-in configured (or a
+    // half-set Access config) every request is denied instead.
+    "REQUIRE_AUTH": "true"
+    // Cloudflare Access: set both to switch sign-in from Supabase to Access
+    // (Google + emailed one-time PIN). See docs/migration/auth.md.
+    // "ACCESS_TEAM_DOMAIN": "<team>.cloudflareaccess.com",
+    // "ACCESS_AUD": "<application audience tag>[,<preview app tag>]"
   },
 
   // Real R2 binding so the Worker can serve /thumb/* straight from the bucket
