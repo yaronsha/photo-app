@@ -76,6 +76,11 @@ CASES = [
     ("search:vec:album-year", "search",
      {"q": "v:2=1", "album_id": "alb_grandma", "date_from": "1998-01-01", "date_to": "1998-12-30"}),
     ("search:vec:album-empty", "search", {"q": "v:1=1", "album_id": "alb_empty"}),
+    # Overfetch sizes: with no filter n = limit (1), so the hidden top hit
+    # a4 is fetched and dropped, leaving nothing; the filtered twin fetches
+    # 4x and finds a1. Pins has_filter and the x4 / x1 rule.
+    ("search:vec:overfetch-none", "search", {"q": "v:1=1", "include_docs": True, "limit": 1}),
+    ("search:vec:overfetch-filtered", "search", {"q": "v:1=1", "limit": 1}),
 ]
 
 EMBED_DIM = 1536

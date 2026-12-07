@@ -30,6 +30,11 @@ export interface ApiEnv extends AuthEnv, DbEnv {
 
 type MakeEmbed = (apiKey: string) => Embed;
 
+// The same model the indexer embedded photos with (config.json embed_model,
+// read by app/config.py), so query vectors stay comparable after a change.
+export const EMBED_MODEL: string =
+  (config as { embed_model?: string }).embed_model || "text-embedding-3-small";
+
 type Forward = (request: Request) => Response | Promise<Response>;
 
 const ALBUM_RE = /^\/api\/albums\/([^/]+)$/;
@@ -62,10 +67,25 @@ function isIsoDay(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
+/** The last value of a repeated scalar param, like Starlette's QueryParams. */
+function lastParam(url: URL, name: string): string | null {
+  const all = url.searchParams.getAll(name);
+  return all.length ? all[all.length - 1] : null;
+}
+
+/** False when an int param is spelled in a way only pydantic accepts
+ *  ("5.0", "+5", " 5 ", "1_0"): the request then goes to the container. */
+function plainInts(url: URL, ...names: string[]): boolean {
+  return names.every((n) => {
+    const v = lastParam(url, n);
+    return v === null || /^-?\d+$/.test(v);
+  });
+}
+
 /** An integer query param in [min, max], or the default when absent.
  *  Out of range → 422, like FastAPI's Query(ge=, le=) validation. */
 function intParam(url: URL, name: string, dflt: number, min: number, max = Infinity): number {
-  const raw = url.searchParams.get(name);
+  const raw = lastParam(url, name);
   if (raw === null) return dflt;
   if (!/^-?\d+$/.test(raw)) throw new HttpError(422, `${name} must be an integer`);
   const n = Number(raw);
@@ -103,16 +123,13 @@ function checkPhotoId(photoId: string): void {
 const TRUE_WORDS = new Set(["1", "on", "t", "true", "y", "yes"]);
 const FALSE_WORDS = new Set(["0", "off", "f", "false", "n", "no"]);
 
-/** The last value of a repeated scalar param, like Starlette's QueryParams. */
-function lastParam(url: URL, name: string): string | null {
-  const all = url.searchParams.getAll(name);
-  return all.length ? all[all.length - 1] : null;
-}
+
 
 /** GET /search. Anything the port doesn't answer exactly like Python (other
  *  ISO date spellings, odd booleans, no OpenAI key) returns null and goes to
  *  the container. */
 function searchRoute(url: URL, env: ApiEnv, makeEmbed: MakeEmbed): Route | null {
+  if (!plainInts(url, "limit", "offset")) return null;
   const q = lastParam(url, "q");
   const hasQuery = !!(q && q.trim());
   if (hasQuery && !env.OPENAI_API_KEY) return null;
@@ -196,7 +213,7 @@ function matchRoute(request: Request, url: URL, env: ApiEnv, makeEmbed: MakeEmbe
   let m = ALBUM_PHOTOS_RE.exec(path);
   if (m) {
     const albumId = decodeSegment(m[1]);
-    if (albumId === null) return null;
+    if (albumId === null || !plainInts(url, "limit", "offset")) return null;
     return (u) => {
       const day = u.searchParams.get("day") || null;
       if (day && !isIsoDay(day)) throw new HttpError(400, "invalid day: expected YYYY-MM-DD");
@@ -248,7 +265,7 @@ export async function handleApi(
   forwardToContainer: Forward,
   // Injected in tests; prod opens a Hyperdrive client per request.
   runDb: <T>(fn: (db: Db) => Promise<T>) => Promise<T> = (fn) => withDb(env, ctx, fn),
-  makeEmbed: MakeEmbed = (key) => openAiEmbed(key),
+  makeEmbed: MakeEmbed = (key) => openAiEmbed(key, EMBED_MODEL),
 ): Promise<Response | null> {
   if (!dbConfigured(env)) return null;
   if (request.headers.get("X-Api-Backend") === "container") return null;

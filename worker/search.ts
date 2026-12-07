@@ -212,12 +212,11 @@ async function vectorSearch(
   };
 }
 
-const EMBED_MODEL = "text-embedding-3-small"; // app/config.py embed_model
 const EMBED_TIMEOUT_MS = 10_000;
 
 /** The query embedding from OpenAI, decoded from base64 float32 like the
  *  Python SDK does by default, so both sides send pgvector the same numbers. */
-export function openAiEmbed(apiKey: string, model = EMBED_MODEL): Embed {
+export function openAiEmbed(apiKey: string, model: string): Embed {
   return async (text) => {
     const res = await fetch("https://api.openai.com/v1/embeddings", {
       method: "POST",

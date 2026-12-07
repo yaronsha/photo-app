@@ -79,7 +79,9 @@ describe("handleApi routing", () => {
     expect((await call("/api/albums/a/photos?day=0000-01-01")).res!.status).toBe(400);
     expect((await call("/api/albums/a/photos?limit=0")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?limit=201")).res!.status).toBe(422);
-    expect((await call("/api/albums/a/photos?limit=abc")).res!.status).toBe(422);
+    // Non-plain ints go to the container, which answers with its own 422 (or 200 for "5.0").
+    expect((await call("/api/albums/a/photos?limit=abc")).res).toBeNull();
+    expect((await call("/api/albums/a/photos?limit=5.0")).res).toBeNull();
     expect((await call("/api/albums/a/photos?offset=-1")).res!.status).toBe(422);
   });
 

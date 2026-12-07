@@ -7,7 +7,8 @@ vi.mock("./auth", () => ({
   isAdmin: () => authState.admin,
 }));
 
-const { handleApi } = await import("./api");
+const { EMBED_MODEL, handleApi } = await import("./api");
+import config from "../config.json";
 const { decodeFloat32, nextDay, openAiEmbed, vectorLiteral } = await import("./search");
 import type { Db } from "./db";
 
@@ -165,6 +166,33 @@ describe("GET /search on the Worker", () => {
 });
 
 describe("search helpers", () => {
+  it("embeds with the model in config.json, like the indexer", () => {
+    expect(EMBED_MODEL).toBe(config.embed_model);
+  });
+
+  it("sends the configured model to OpenAI by default", async () => {
+    const f = new Float32Array([1]);
+    const fetchMock = vi.fn(async () =>
+      Response.json({ data: [{ embedding: btoa(String.fromCharCode(...new Uint8Array(f.buffer))) }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const db = fakeDb((sql) => (sql.includes("count(*)") ? [{ count: "0" }] : []));
+    await handleApi(new Request(`${ORIGIN}/search?q=x`), ENV as never, ctx, forward, db.runDb);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).model).toBe(config.embed_model);
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves int spellings only pydantic accepts to the container, and reads the last value", async () => {
+    for (const qs of ["limit=5.0", "limit=%2B5", "offset=%205%20", "limit=1_0"]) {
+      const { res } = await get(`${qs}&date_from=2019-01-01`);
+      expect(res, qs).toBeNull();
+    }
+    const db = fakeDb();
+    await get("limit=10&limit=20&date_from=2019-01-01", { db });
+    expect(db.calls[0].params.slice(-2)).toEqual([21, 0]);
+  });
+
   it("nextDay matches date + timedelta(days=1)", () => {
     expect(nextDay("2019-12-31")).toBe("2020-01-01");
     expect(nextDay("2024-02-28")).toBe("2024-02-29");
@@ -190,7 +218,7 @@ describe("search helpers", () => {
         Response.json({ data: [{ embedding: btoa(String.fromCharCode(...new Uint8Array(f.buffer))) }] }),
       );
       vi.stubGlobal("fetch", fetchMock);
-      expect(await openAiEmbed("sk-test")("beach")).toEqual([0.25, -0.5]);
+      expect(await openAiEmbed("sk-test", "text-embedding-3-small")("beach")).toEqual([0.25, -0.5]);
       const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe("https://api.openai.com/v1/embeddings");
       expect(JSON.parse(init.body as string)).toEqual({
@@ -203,7 +231,7 @@ describe("search helpers", () => {
 
     it("throws on an HTTP error (the request then goes to the container)", async () => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 429 })));
-      await expect(openAiEmbed("k")("x")).rejects.toThrow("HTTP 429");
+      await expect(openAiEmbed("k", "m")("x")).rejects.toThrow("HTTP 429");
     });
   });
 });

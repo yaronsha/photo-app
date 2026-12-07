@@ -2518,5 +2518,62 @@
       "results": [],
       "has_more": false
     }
+  },
+  "search:vec:overfetch-none": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "include_docs": true,
+      "limit": 1
+    },
+    "result": {
+      "results": [],
+      "has_more": false
+    }
+  },
+  "search:vec:overfetch-filtered": {
+    "kind": "search",
+    "args": {
+      "q": "v:1=1",
+      "limit": 1
+    },
+    "result": {
+      "results": [
+        {
+          "id": "a000000000000001",
+          "caption": "Family at a waterfall",
+          "taken_at": "2019-07-01T10:00:00",
+          "thumb_url": "/thumb/a000000000000001",
+          "score": 0.9805806936746632,
+          "location_name": "Reykjavik",
+          "tags": [
+            "waterfall",
+            "family"
+          ],
+          "people": [
+            {
+              "id": "avi",
+              "name": "Avi Shapira"
+            },
+            {
+              "id": "noa",
+              "name": "Noa Shapira"
+            }
+          ],
+          "activities": [
+            "hiking"
+          ],
+          "content_type": "photo",
+          "subject_type": "people",
+          "setting_type": "nature",
+          "sharpness": "sharp",
+          "face_clarity_score": 4,
+          "primary_focus": "people",
+          "indoor_outdoor": "outdoor",
+          "hidden": false
+        }
+      ],
+      "has_more": true
+    }
   }
 }
