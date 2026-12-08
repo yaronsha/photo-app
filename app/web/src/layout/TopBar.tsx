@@ -16,7 +16,7 @@ export function TopBar({ query, onQueryChange, onSearch, onClear, isPending }: T
   onClearRef.current = onClear;
 
   // The native clear button fires `search` (not in React's event list) with an
-  // empty value. Enter fires it too, with text; that is handled by onKeyDown.
+  // empty value. Enter fires it too, with text; the form's onSubmit handles that.
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -53,10 +53,7 @@ export function TopBar({ query, onQueryChange, onSearch, onClear, isPending }: T
             value={query}
             onChange={e => onQueryChange(e.target.value)}
             ref={inputRef}
-            onKeyDown={e => {
-              if (e.key === 'Enter') onSearch();
-              else if (e.key === 'Escape') onClear();
-            }}
+            onKeyDown={e => { if (e.key === 'Escape') onClear(); }}
             onBlur={handleBlur}
             placeholder="Search your archive"
             aria-label="Search photos"
