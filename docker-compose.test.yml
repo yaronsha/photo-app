@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:0.8.7-pg16  # pinned: the pg16 tag moved to pgvector 1.0.0 on Dec 8 2026 and broke the HNSW test
     environment:
       POSTGRES_DB: photos_test
       POSTGRES_USER: test
