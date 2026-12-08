@@ -193,3 +193,24 @@ describe("handleHide", () => {
     expect(forward).not.toHaveBeenCalled();
   });
 });
+
+describe("handleThumb on an R2 miss", () => {
+  it("serves the Worker-made thumb when onMiss has one", async () => {
+    const forward = vi.fn();
+    const onMiss = vi.fn(async () => new Response("made"));
+    const res = await handleThumb(
+      new Request(THUMB_URL), openEnv(vi.fn(async () => null)), makeCtx(), forward, onMiss,
+    );
+    expect(await res.text()).toBe("made");
+    expect(onMiss).toHaveBeenCalledWith(VALID_ID, {});
+    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it("falls through to the container when onMiss returns null", async () => {
+    const forward = vi.fn(async () => new Response("container"));
+    const res = await handleThumb(
+      new Request(THUMB_URL), openEnv(vi.fn(async () => null)), makeCtx(), forward, async () => null,
+    );
+    expect(await res.text()).toBe("container");
+  });
+});
