@@ -6,7 +6,6 @@
   "compatibility_flags": ["nodejs_compat"],
 
   "vars": {
-    "R2_BUCKET": "shapira-photos-prod",
     "SUPABASE_URL": "https://fabwkemyxbcyisouswfv.supabase.co",
     // Sign-in allowlist: the Cloudflare Access "Family" email List (Zero Trust
     // > Reusable components > Lists), used by the "Family" Access policy.
@@ -14,7 +13,7 @@
     // it is required again only if you roll back to the Supabase login.
     // Who can hide/unhide photos in the web UI. Admins must also be able to sign
     // in: on the Access "Family" list (Access) or in ALLOWED_EMAILS (Supabase).
-    // Empty = nobody. Enforced server-side (Worker and container), not by the UI.
+    // Empty = nobody. Enforced server-side by the Worker, not by the UI.
     "ADMIN_EMAILS": "yaron.shapira7@gmail.com",
     // Deployed Worker must never run open: with no sign-in configured (or a
     // half-set Access config) every request is denied instead.
@@ -27,16 +26,14 @@
   },
 
   // Real R2 binding so the Worker can serve /thumb/* straight from the bucket
-  // in-isolate. (The R2_BUCKET var above is just the string name passed to
-  // boto3 inside the container; this binding is the object accessor.)
+  // in-isolate, and to read originals.
   "r2_buckets": [
     { "binding": "R2_THUMBS", "bucket_name": "shapira-photos-prod" }
   ],
 
-  // Postgres for the Worker-side API (worker/db.ts). Created with
-  // --caching-disabled (hide/unhide must show at once) against the Supabase
-  // session pooler. Removing this binding sends every API call back to the
-  // container.
+  // Postgres for the API (worker/db.ts). Created with --caching-disabled
+  // (hide/unhide must show at once) against the Supabase session pooler.
+  // Without it every database endpoint answers 503.
   // Cloudflare Images, to make a thumbnail the Worker doesn't have in R2
   // (worker/thumbgen.ts). Reads HEIC and applies EXIF orientation. Billed
   // per unique transformation; misses are rare because the indexer stores
@@ -52,18 +49,13 @@
     "head_sampling_rate": 1
   },
 
-  "containers": [
-    {
-      "class_name": "ApiContainer",
-      "image": "./Dockerfile",
-      "instance_type": "standard-1",   // 4 GiB / 0.5 vCPU — safe for HEIC decode
-      "max_instances": 2
-    }
+  // The Python API ran here as a Cloudflare Container (Durable Object
+  // ApiContainer) until the API moved into this Worker. v2 deletes that
+  // class; it held no data.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ApiContainer"] },
+    { "tag": "v2", "deleted_classes": ["ApiContainer"] }
   ],
-  "durable_objects": {
-    "bindings": [{ "class_name": "ApiContainer", "name": "API_CONTAINER" }]
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ApiContainer"] }],
 
   "assets": {
     "directory": "app/web/dist",
@@ -72,8 +64,7 @@
     // These paths run the Worker before the assets/SPA layer. /thumb/* MUST
     // stay here: with SPA not_found_handling, a path that isn't worker-first
     // and matches no asset is served index.html — it never reaches the Worker.
-    // The Worker now serves /thumb/* from R2 + edge cache (issue #51); the rest
-    // forward to the container.
+    // All of these are answered by the Worker (worker/index.ts).
     "run_worker_first": [
       "/search", "/people", "/photo/*", "/thumb/*", "/auth/*", "/api/*"
     ]

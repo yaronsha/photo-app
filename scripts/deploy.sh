@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production deploy: run DB migrations, then deploy the Worker + container.
+# Production deploy: run DB migrations, then deploy the Worker.
 #
 # Meant as the Workers Builds *deploy command* for the production branch:
 #     bash scripts/deploy.sh

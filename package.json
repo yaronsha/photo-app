@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Cloudflare Worker that fronts the API container + static assets. Frontend lives in app/web (its own package.json).",
+  "description": "Cloudflare Worker: the API, thumbnails and the static web app. Frontend lives in app/web (its own package.json).",
   "scripts": {
     "build": "cd app/web && npm ci && npm run build",
     "deploy": "wrangler deploy",
@@ -11,7 +11,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@cloudflare/containers": "^0.3.4",
     "jose": "6.2.3",
     "pg": "^8.23.1"
   },

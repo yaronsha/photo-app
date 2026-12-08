@@ -21,24 +21,26 @@ function fakeDb(rowsFor: (sql: string, params: unknown[]) => unknown[]) {
   return { calls, runDb };
 }
 
-const forward = vi.fn(async () => new Response("from container", { status: 299 }));
 
 async function call(path: string, init: RequestInit = {}, opts: { env?: ApiEnv; rows?: (sql: string) => unknown[] } = {}) {
   const { calls, runDb } = fakeDb((sql) => (opts.rows ? opts.rows(sql) : []));
-  const res = await handleApi(new Request(ORIGIN + path, init), opts.env ?? env, ctx, forward, runDb);
+  const res = await handleApi(new Request(ORIGIN + path, init), opts.env ?? env, ctx, runDb);
   return { res, calls };
 }
 
 describe("handleApi routing", () => {
-  it("steps aside when no Hyperdrive binding is configured", async () => {
+  it("answers 503 for database endpoints when no Hyperdrive binding is configured", async () => {
     const { res, calls } = await call("/api/albums", {}, { env: {} });
-    expect(res).toBeNull();
+    expect(res!.status).toBe(503);
+    expect(await res!.json()).toEqual({ detail: "database is not configured" });
     expect(calls).toHaveLength(0);
+    // /people needs no database.
+    expect((await call("/people", {}, { env: {} })).res!.status).toBe(200);
   });
 
-  it("steps aside for paths it doesn't own", async () => {
-    for (const path of ["/search?q=x", "/photo/0011223344556677", "/thumb/0011223344556677"]) {
-      expect((await call(path)).res).toBeNull();
+  it("returns null for paths that are no endpoint (index.ts answers 404)", async () => {
+    for (const path of ["/thumb/0011223344556677", "/api/nope", "/photo/a/b/c"]) {
+      expect((await call(path)).res, path).toBeNull();
     }
   });
 
@@ -46,9 +48,9 @@ describe("handleApi routing", () => {
     expect((await call("/api/albums", { method: "POST" })).res).toBeNull();
   });
 
-  it("lets X-Api-Backend: container force the Python path", async () => {
+  it("ignores the old X-Api-Backend: container header", async () => {
     const { res } = await call("/api/albums", { headers: { "X-Api-Backend": "container" } });
-    expect(res).toBeNull();
+    expect(res!.status).toBe(200);
   });
 
   it("serves /api/me and /auth/exchange from the token alone", async () => {
@@ -60,7 +62,7 @@ describe("handleApi routing", () => {
     ({ res, calls } = await call("/auth/exchange", { method: "POST" }));
     expect(await res!.json()).toEqual({ ok: true, email: null });
     expect(calls).toHaveLength(0);
-    // Wrong methods stay with the container (FastAPI's 405).
+    // Wrong methods: not an endpoint (index.ts answers 404).
     expect((await call("/api/me", { method: "POST" })).res).toBeNull();
     expect((await call("/auth/exchange")).res).toBeNull();
   });
@@ -93,16 +95,16 @@ describe("handleApi routing", () => {
     expect((await call("/api/albums/a/photos?day=0000-01-01")).res!.status).toBe(400);
     expect((await call("/api/albums/a/photos?limit=0")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?limit=201")).res!.status).toBe(422);
-    // Non-plain ints go to the container, which answers with its own 422 (or 200 for "5.0").
-    expect((await call("/api/albums/a/photos?limit=abc")).res).toBeNull();
-    expect((await call("/api/albums/a/photos?limit=5.0")).res).toBeNull();
+    // Only plain digits (Python also took "5.0"; the web app never sends it).
+    expect((await call("/api/albums/a/photos?limit=abc")).res!.status).toBe(422);
+    expect((await call("/api/albums/a/photos?limit=5.0")).res!.status).toBe(422);
     expect((await call("/api/albums/a/photos?offset=-1")).res!.status).toBe(422);
   });
 
   it("rejects bad params without opening a database connection", async () => {
     const runDb = vi.fn();
     const res = await handleApi(
-      new Request(ORIGIN + "/api/albums/a/photos?limit=0"), env, ctx, forward, runDb,
+      new Request(ORIGIN + "/api/albums/a/photos?limit=0"), env, ctx, runDb,
     );
     expect(res!.status).toBe(422);
     expect(runDb).not.toHaveBeenCalled();
@@ -120,19 +122,21 @@ describe("handleApi routing", () => {
     expect(calls[0].params).toEqual(["a", 101, 0]);
   });
 
-  it("forwards to the container for a malformed path escape", async () => {
-    expect((await call("/api/albums/%E0%A4%A")).res).toBeNull();
+  it("answers 404 for a malformed path escape", async () => {
+    const { res, calls } = await call("/api/albums/%E0%A4%A");
+    expect(res!.status).toBe(404);
+    expect(calls).toHaveLength(0);
   });
 
-  it("falls back to the container when the database fails", async () => {
+  it("answers 503 when the database fails", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { res } = await call("/api/albums", {}, {
       rows: () => {
         throw new Error("connection refused");
       },
     });
-    expect(res!.status).toBe(299);
-    expect(await res!.text()).toBe("from container");
+    expect(res!.status).toBe(503);
+    expect(await res!.json()).toEqual({ detail: "temporarily unavailable, try again" });
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
   });

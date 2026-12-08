@@ -3,7 +3,6 @@ import type { Db } from "./db";
 import { MAX_INPUT_BYTES, thumbOnMiss } from "./thumbgen";
 
 const ID = "0011223344556677";
-const ORIGIN = "https://app.example";
 
 function makeBucket(objects: Record<string, { size?: number }>) {
   return {
@@ -42,7 +41,7 @@ function runDbFor(...answers: unknown[][]) {
   return <T>(fn: (db: Db) => Promise<T>) => fn(db);
 }
 
-const REQ = new Request(`${ORIGIN}/thumb/${ID}`);
+
 
 let cachePut: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -61,7 +60,7 @@ describe("thumbOnMiss", () => {
     const bucket = makeBucket({ "photos/a.heic": {} });
     const { images, seen } = makeImages();
     const res = await thumbOnMiss(
-      env(bucket, images), REQ, ID, false,
+      env(bucket, images), ID, false,
       runDbFor([{ storage_path: "photos/a.heic", hidden_at: null }]),
     );
     expect(res!.status).toBe(200);
@@ -82,13 +81,13 @@ describe("thumbOnMiss", () => {
     const bucket = makeBucket({ "photos/a.jpg": {} });
     const { images } = makeImages();
     const rows = [{ storage_path: "photos/a.jpg", hidden_at: "2026-12-01T00:00:00+00:00" }];
-    let res = await thumbOnMiss(env(bucket, images), REQ, ID, false, runDbFor(rows));
+    let res = await thumbOnMiss(env(bucket, images), ID, false, runDbFor(rows));
     expect(res!.status).toBe(404);
     expect(await res!.json()).toEqual({ detail: "Photo not found" });
     expect(res!.headers.get("X-Api-Backend")).toBe("worker");
     expect(bucket.get).not.toHaveBeenCalled();
 
-    res = await thumbOnMiss(env(bucket, images), REQ, ID, true, runDbFor(rows));
+    res = await thumbOnMiss(env(bucket, images), ID, true, runDbFor(rows));
     expect(res!.status).toBe(200);
     expect(res!.headers.get("Cache-Control")).toBe("private, no-store");
     expect(bucket.put).not.toHaveBeenCalled();
@@ -97,15 +96,15 @@ describe("thumbOnMiss", () => {
 
   it("answers 404 for an unknown photo or missing bytes, 403 for a bad key", async () => {
     const { images } = makeImages();
-    let res = await thumbOnMiss(env(makeBucket({}), images), REQ, ID, true, runDbFor([]));
+    let res = await thumbOnMiss(env(makeBucket({}), images), ID, true, runDbFor([]));
     expect(res!.status).toBe(404);
     res = await thumbOnMiss(
-      env(makeBucket({}), images), REQ, ID, true,
+      env(makeBucket({}), images), ID, true,
       runDbFor([{ storage_path: "photos/gone.jpg", hidden_at: null }]),
     );
     expect(await res!.json()).toEqual({ detail: "Photo bytes not found" });
     res = await thumbOnMiss(
-      env(makeBucket({}), images), REQ, ID, true,
+      env(makeBucket({}), images), ID, true,
       runDbFor([{ storage_path: "thumbs/x.jpg", hidden_at: null }]),
     );
     expect(res!.status).toBe(403);
@@ -117,10 +116,10 @@ describe("thumbOnMiss", () => {
     const visible = [{ storage_path: "photos/a.jpg", hidden_at: null }];
     const hidden = [{ storage_path: "photos/a.jpg", hidden_at: "2026-12-08T00:00:00+00:00" }];
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    let res = await thumbOnMiss(env(bucket, images), REQ, ID, false, runDbFor(visible, hidden));
+    let res = await thumbOnMiss(env(bucket, images), ID, false, runDbFor(visible, hidden));
     expect(res!.status).toBe(404);
     expect(bucket.delete).toHaveBeenCalledWith(`thumbs/${ID}.jpg`);
-    res = await thumbOnMiss(env(bucket, images), REQ, ID, true, runDbFor(visible, hidden));
+    res = await thumbOnMiss(env(bucket, images), ID, true, runDbFor(visible, hidden));
     expect(res!.status).toBe(200);
     expect(res!.headers.get("Cache-Control")).toBe("private, no-store");
     expect(bucket.delete).toHaveBeenCalledTimes(2);
@@ -128,35 +127,31 @@ describe("thumbOnMiss", () => {
     log.mockRestore();
   });
 
-  it("skips non-images and the container escape hatch without touching Images", async () => {
+  it("skips non-images without touching Images or R2", async () => {
     const bucket = makeBucket({ "photos/a.mov": {}, "photos/a.jpg": {} });
     const { images } = makeImages();
     expect(
-      await thumbOnMiss(env(bucket, images), REQ, ID, true, runDbFor([{ storage_path: "photos/a.mov", hidden_at: null }])),
-    ).toBeNull();
-    const forced = new Request(REQ.url, { headers: { "X-Api-Backend": "container" } });
-    expect(
-      await thumbOnMiss(env(bucket, images), forced, ID, true, runDbFor([{ storage_path: "photos/a.jpg", hidden_at: null }])),
+      await thumbOnMiss(env(bucket, images), ID, true, runDbFor([{ storage_path: "photos/a.mov", hidden_at: null }])),
     ).toBeNull();
     expect(images.input).not.toHaveBeenCalled();
     expect(bucket.get).not.toHaveBeenCalled();
   });
 
-  it("leaves it to the container when Images fails, the original is too big, or a binding is missing", async () => {
+  it("returns null (503) when Images fails, the original is too big, or a binding is missing", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const rows = [{ storage_path: "photos/a.mov", hidden_at: null }];
     const failing = makeImages(new Error("unsupported format")).images;
     expect(
-      await thumbOnMiss(env(makeBucket({ "photos/a.mov": {} }), failing), REQ, ID, true, runDbFor(rows)),
+      await thumbOnMiss(env(makeBucket({ "photos/a.mov": {} }), failing), ID, true, runDbFor(rows)),
     ).toBeNull();
 
     const big = makeBucket({ "photos/a.mov": { size: MAX_INPUT_BYTES + 1 } });
     const { images } = makeImages();
-    expect(await thumbOnMiss(env(big, images), REQ, ID, true, runDbFor(rows))).toBeNull();
+    expect(await thumbOnMiss(env(big, images), ID, true, runDbFor(rows))).toBeNull();
     expect(images.input).not.toHaveBeenCalled();
 
     const noImages = { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: big as unknown as R2Bucket };
-    expect(await thumbOnMiss(noImages, REQ, ID, true, runDbFor(rows))).toBeNull();
+    expect(await thumbOnMiss(noImages, ID, true, runDbFor(rows))).toBeNull();
     err.mockRestore();
   });
 });

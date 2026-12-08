@@ -44,7 +44,7 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and command refere
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Stack, layers, data flow, SQLite + ChromaDB schema |
 | [docs/INDEXING.md](docs/INDEXING.md) | Pipeline steps, idempotency, schema versioning |
-| [docs/API.md](docs/API.md) | FastAPI endpoint reference |
+| [docs/API.md](docs/API.md) | API endpoint reference (served by the Worker) |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Env setup, common tasks, testing |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phase 2 (faces) + Phase 3 (games, scores) |
 | [docs/REFACTOR_SUGGESTIONS.md](docs/REFACTOR_SUGGESTIONS.md) | Proposed code restructures |
@@ -62,7 +62,7 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full setup and command refere
 
 | Layer | Choice |
 |---|---|
-| Backend | Python 3.11+ · FastAPI · uvicorn |
+| Backend | Cloudflare Worker (TypeScript) in prod; Python 3.11+ · FastAPI · uvicorn for local dev and the indexer |
 | Metadata | SQLite via SQLAlchemy 2.0 ORM (WAL) — Postgres-ready |
 | Vectors | ChromaDB (local persistent) |
 | Vision LLM | OpenAI `gpt-6-luna` (default; `gpt-4.1-nano` was shut down 2026-10-23) |

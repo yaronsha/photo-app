@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { handleHide, handleThumb, type ThumbEnv } from "./thumb";
+import { handleThumb, type ThumbEnv } from "./thumb";
 
 const VALID_ID = "00112233aabbccdd";
 const THUMB_URL = `https://app.example/thumb/${VALID_ID}`;
@@ -77,18 +77,6 @@ describe("handleThumb", () => {
     expect(forward).not.toHaveBeenCalled();
   });
 
-  it("falls through to the container when the thumb is not yet generated, without caching", async () => {
-    const get = vi.fn(async () => null);
-    const forward = vi.fn(async () => new Response("redirect", { status: 302 }));
-    const ctx = makeCtx();
-
-    const res = await handleThumb(new Request(THUMB_URL), openEnv(get), ctx, forward);
-
-    expect(res.status).toBe(302);
-    expect(forward).toHaveBeenCalledTimes(1);
-    expect(ctx.waitUntil).not.toHaveBeenCalled();
-    expect(cache.put).not.toHaveBeenCalled();
-  });
 
   it("rejects a malformed id with 400 before hitting R2", async () => {
     const get = vi.fn();
@@ -148,69 +136,22 @@ describe("handleThumb", () => {
   });
 });
 
-describe("handleHide", () => {
-  const HIDE_URL = `https://app.example/photo/${VALID_ID}/hide`;
-
-  it("purges the edge-cached thumb after a successful hide, so a hidden id falls through to the container", async () => {
-    // Thumb is cached at the edge from before the hide.
-    const r2 = vi.fn(async () => r2Object("JPEGBYTES"));
-    const ctx = makeCtx();
-    await handleThumb(new Request(THUMB_URL), openEnv(r2), ctx, vi.fn());
-    await Promise.all(ctx.tasks);
-    expect(cache.store.size).toBe(1);
-
-    // Admin hides it: container says ok (and deletes the R2 object).
-    const hideCtx = makeCtx();
-    const forwardHide = vi.fn(async () => new Response("{}", { status: 200 }));
-    const res = await handleHide(new Request(HIDE_URL, { method: "POST" }), hideCtx, forwardHide);
-    expect(res?.status).toBe(200);
-    await Promise.all(hideCtx.tasks);
-    expect(cache.store.size).toBe(0);
-
-    // Next thumb request: cache miss, R2 miss → container (which 404s for non-admins).
-    const gone = vi.fn(async () => null);
-    const container = vi.fn(async () => new Response("Photo not found", { status: 404 }));
-    const after = await handleThumb(new Request(THUMB_URL), openEnv(gone), makeCtx(), container);
-    expect(after.status).toBe(404);
-    expect(container).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the cache when the container rejects the hide (e.g. non-admin 403)", async () => {
-    cache.store.set(THUMB_URL, new Response("JPEGBYTES"));
-    const ctx = makeCtx();
-    const forward = vi.fn(async () => new Response("admin only", { status: 403 }));
-    const res = await handleHide(new Request(HIDE_URL, { method: "POST" }), ctx, forward);
-    expect(res?.status).toBe(403);
-    expect(cache.delete).not.toHaveBeenCalled();
-  });
-
-  it("ignores other requests", async () => {
-    const forward = vi.fn();
-    expect(await handleHide(new Request(HIDE_URL), makeCtx(), forward)).toBeNull();
-    expect(
-      await handleHide(new Request(`https://app.example/photo/${VALID_ID}/unhide`, { method: "POST" }), makeCtx(), forward),
-    ).toBeNull();
-    expect(forward).not.toHaveBeenCalled();
-  });
-});
-
 describe("handleThumb on an R2 miss", () => {
-  it("serves the Worker-made thumb when onMiss has one", async () => {
-    const forward = vi.fn();
+  it("serves the thumb onMiss made, without caching it here", async () => {
     const onMiss = vi.fn(async () => new Response("made"));
-    const res = await handleThumb(
-      new Request(THUMB_URL), openEnv(vi.fn(async () => null)), makeCtx(), forward, onMiss,
-    );
+    const ctx = makeCtx();
+    const res = await handleThumb(new Request(THUMB_URL), openEnv(vi.fn(async () => null)), ctx, onMiss);
     expect(await res.text()).toBe("made");
     expect(onMiss).toHaveBeenCalledWith(VALID_ID, {});
-    expect(forward).not.toHaveBeenCalled();
+    expect(cache.put).not.toHaveBeenCalled();
   });
 
-  it("falls through to the container when onMiss returns null", async () => {
-    const forward = vi.fn(async () => new Response("container"));
+  it("answers 503 when the thumb can't be made", async () => {
     const res = await handleThumb(
-      new Request(THUMB_URL), openEnv(vi.fn(async () => null)), makeCtx(), forward, async () => null,
+      new Request(THUMB_URL), openEnv(vi.fn(async () => null)), makeCtx(), async () => null,
     );
-    expect(await res.text()).toBe("container");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ detail: "Thumbnail unavailable" });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 });

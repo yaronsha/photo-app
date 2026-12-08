@@ -61,18 +61,17 @@ cd app/web && npm run dev
 > dev server.
 
 ### Testing the Worker layer (`/thumb`, edge cache, R2)
-The Vite + uvicorn loop above never runs the Cloudflare Worker — Vite proxies
-`/thumb` straight to the container. The Worker (`worker/*.ts`, which serves
-`/thumb` from R2 + edge cache in prod, see [API.md](API.md#get-thumbphoto_id))
-only runs under `workerd`:
+The Vite + uvicorn loop above runs the Python API, not the Cloudflare Worker
+that serves the whole API in prod ([API.md](API.md#where-the-api-runs)). The
+Worker (`worker/*.ts`) only runs under `workerd`:
 ```bash
 wrangler dev --remote --port 8787
 # open http://localhost:8787
 ```
-> **Remote runs no container:** `--remote` gives a real `R2_THUMBS` binding and
-> real edge cache (good for testing `/thumb`), but containers are local-mode only,
-> so `/search` and the R2-miss container fall-through return empty. Drive `/thumb`
-> directly with real photo ids rather than via the search grid.
+> **Local `wrangler dev`:** point Hyperdrive at a local Postgres with
+> `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://...`;
+> R2 and Images are simulated (`wrangler r2 object put --local` to seed R2).
+> `--remote` uses the real R2 and edge cache instead.
 >
 > **Log in on `:8787`:** the SPA gate uses per-origin localStorage, so a session on
 > `:5173` doesn't carry — sign in again on `:8787`.
@@ -234,9 +233,9 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | `THUMB_GEN_CONCURRENCY` | `2` | How many on-demand thumbnails the API decodes at once (`/thumb/{id}` when the thumb isn't stored yet). Keeps a page of missing thumbs from running the container out of memory. Values below 1 count as 1; a non-number falls back to 2 |
 | `DATABASE_URL` | SQLite path | Postgres URL for app connections (pooler-safe) |
 | `DATABASE_URL_DIRECT` | — | Direct Postgres URL for Alembic migrations (bypasses PgBouncer). Also a Workers Builds build secret: `scripts/deploy.sh` migrates prod with it before every deploy |
-| `OPENAI_API_KEY` | — | Required for caption + embed steps. Also a Worker secret: the container gets it from the Worker, and the Worker's `/search` uses it for the query embedding |
-| `HYPERDRIVE` (Worker binding) | — | Worker only: Hyperdrive config to the Supabase database. Turns on the Worker-side API ([API.md](API.md#where-each-endpoint-runs-javascript-port-in-progress)); unset = every API call goes to the container. **Create it with caching off** (`wrangler hyperdrive create <name> --connection-string=<direct URL> --caching-disabled`): hide/unhide write to the same database, and a cached read would show a just-hidden photo again for up to a minute |
-| `IMAGES` (Worker binding) | — | Worker only: Cloudflare Images, used to make a thumbnail that isn't in R2 yet (`worker/thumbgen.ts`). Unset = the container makes it. `wrangler dev` uses a low-fidelity local simulator (it may not keep the aspect ratio); `remote: true` on the binding uses the real service |
+| `OPENAI_API_KEY` | — | Required for caption + embed steps. Also a Worker secret: the Worker's `/search` uses it for the query embedding |
+| `HYPERDRIVE` (Worker binding) | — | Worker only: Hyperdrive config to the Supabase database. The API's database ([API.md](API.md#where-the-api-runs)); unset = database endpoints answer 503. **Create it with caching off** (`wrangler hyperdrive create <name> --connection-string=<direct URL> --caching-disabled`): hide/unhide write to the same database, and a cached read would show a just-hidden photo again for up to a minute |
+| `IMAGES` (Worker binding) | — | Worker only: Cloudflare Images, used to make a thumbnail that isn't in R2 yet (`worker/thumbgen.ts`). Unset = a missing thumb answers 503. `wrangler dev` uses a low-fidelity local simulator (it may not keep the aspect ratio); `remote: true` on the binding uses the real service |
 | `TEST_POSTGRES_URL` | — | Tests only: an already-running Postgres + pgvector instead of starting Docker. For pytest it must be an **empty** database (the fixtures create and drop their own tables); the Worker parity test wants an Alembic-migrated one. Use two scratch databases |
 | `SUPABASE_URL` | — | Backend: Supabase project URL (e.g. `https://<ref>.supabase.co`). Used to derive the JWKS endpoint for ES256/RS256 verification — how current Supabase projects sign tokens. **Setting this (or `SUPABASE_JWKS_URL`) enforces auth.** |
 | `SUPABASE_JWKS_URL` | derived from `SUPABASE_URL` | Backend: explicit JWKS endpoint override. Rarely needed |

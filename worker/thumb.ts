@@ -1,7 +1,7 @@
 // Serve /thumb/{id} from R2 + edge cache in the Worker isolate.
 //
 // Flow: auth → caches.default.match → R2_THUMBS.get → make it on a miss
-// (thumbgen.ts) → container fallthrough
+// (thumbgen.ts), or 503 when it can't be made
 // Auth runs before any cache read so cached bytes can't leak unauthenticated.
 import { verifyAuth, type AuthEnv } from "./auth";
 
@@ -18,37 +18,11 @@ export function thumbCacheKey(origin: string, id: string): Request {
   return new Request(`${origin}/thumb/${id}`);
 }
 
-const HIDE_RE = /^\/photo\/([0-9a-f]{16})\/hide$/;
-
-/** Proxy POST /photo/{id}/hide to the container (which checks admin, sets the
- *  flag and deletes thumbs/{id}.jpg from R2). On success, also drop this
- *  colo's edge-cache copy of the thumb so the fast path stops serving it.
- *  Returns null for any other request. Other colos and browsers that already
- *  cached the thumb keep it until their cache expires. */
-export async function handleHide(
-  request: Request,
-  ctx: ExecutionContext,
-  forwardToContainer: (request: Request) => Response | Promise<Response>,
-): Promise<Response | null> {
-  const url = new URL(request.url);
-  const m = request.method === "POST" ? HIDE_RE.exec(url.pathname) : null;
-  if (!m) return null;
-  const response = await forwardToContainer(request);
-  if (response.ok) {
-    ctx.waitUntil(caches.default.delete(thumbCacheKey(url.origin, m[1])));
-  }
-  return response;
-}
-
-// `forwardToContainer` is injected so this handler is unit-testable without
-// the @cloudflare/containers runtime import.
 export async function handleThumb(
   request: Request,
   env: ThumbEnv,
   ctx: ExecutionContext,
-  forwardToContainer: (request: Request) => Response | Promise<Response>,
-  // Makes a missing thumb on the Worker (thumbgen.ts); null = let the
-  // container make it.
+  // Makes a missing thumb (thumbgen.ts); null = it can't.
   onMiss?: (id: string, claims: Record<string, unknown>) => Promise<Response | null>,
 ): Promise<Response> {
   const auth = await verifyAuth(request, env);
@@ -69,9 +43,15 @@ export async function handleThumb(
 
   const obj = await env.R2_THUMBS.get(`thumbs/${id}.jpg`);
   if (obj === null) {
-    // Not in R2 yet: make it here, else on the container. Don't cache the 302.
+    // Not in R2 yet: make it now.
     const made = onMiss ? await onMiss(id, auth.claims) : null;
-    return made ?? forwardToContainer(request);
+    return (
+      made ??
+      Response.json(
+        { detail: "Thumbnail unavailable" },
+        { status: 503, headers: { "X-Api-Backend": "worker", "Cache-Control": "no-store" } },
+      )
+    );
   }
 
   const response = new Response(obj.body, {

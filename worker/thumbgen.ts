@@ -1,5 +1,5 @@
-// Make a missing thumbnail on the Worker. A port of the R2-miss half of the
-// /thumb/{id} handler in app/api/main.py: same visibility rules, same size
+// Make a missing thumbnail. A port of the R2-miss half of the /thumb/{id}
+// handler in app/api/main.py: same visibility rules, same size
 // (fit inside 400x400, never upscaled) and JPEG quality 85 as _make_thumb in
 // app/indexer/thumb.py. Cloudflare's Images binding does the decode, so
 // HEIC originals work and EXIF orientation is applied.
@@ -94,20 +94,17 @@ export interface ThumbGenEnv {
   R2_THUMBS: R2Bucket;
 }
 
-/** What /thumb does on an R2 miss: make the thumb here when the Worker has
- *  the database and the Images binding, else null (the container makes it).
- *  Also null for a request with `X-Api-Backend: container` (side-by-side
- *  checks), a non-image or an original over 20 MB, and, logged, when Images
- *  can't read the file or the database errors. */
+/** What /thumb does on an R2 miss: make the thumb, or null when it can't
+ *  (no database or Images binding, a non-image or an original over 20 MB,
+ *  and, logged, when Images can't read the file or the database errors).
+ *  The caller answers null with 503. */
 export async function thumbOnMiss(
   env: ThumbGenEnv,
-  request: Request,
   photoId: string,
   admin: boolean,
   runDb: <T>(fn: (db: Db) => Promise<T>) => Promise<T>,
 ): Promise<Response | null> {
   if (!dbConfigured(env) || !env.IMAGES) return null;
-  if (request.headers.get("X-Api-Backend") === "container") return null;
   const images = env.IMAGES;
   try {
     return await runDb((db) => generateThumb(db, env.R2_THUMBS, images, photoId, admin));
@@ -118,7 +115,7 @@ export async function thumbOnMiss(
     if (err instanceof CantMakeThumb) return null;
     console.error(
       JSON.stringify({
-        msg: "worker thumb generation failed, falling back to container",
+        msg: "thumb generation failed",
         photo_id: photoId,
         error: err instanceof Error ? err.message : String(err),
       }),
