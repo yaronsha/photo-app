@@ -60,14 +60,12 @@ function fakeDb(handler: (sql: string, params: unknown[]) => unknown[]) {
   return { calls, runDb: <T>(fn: (db: Db) => Promise<T>) => fn(db) };
 }
 
-const forward = vi.fn(async () => new Response("container", { status: 299 }));
 let cacheDelete: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   authState.admin = true;
   cacheDelete = vi.fn(async () => true);
   vi.stubGlobal("caches", { default: { delete: cacheDelete } });
-  forward.mockClear();
 });
 
 describe("GET /photo/{id}", () => {
@@ -76,7 +74,7 @@ describe("GET /photo/{id}", () => {
   it("streams the original from R2 with its content type", async () => {
     const bucket = makeBucket({ "photos/2019/a.jpg": { body: "JPEGBYTES", type: "image/jpeg" } });
     const { runDb } = fakeDb(() => [{ storage_path: "photos/2019/a.jpg", hidden_at: null }]);
-    const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(res!.status).toBe(200);
     expect(res!.headers.get("Content-Type")).toBe("image/jpeg");
     expect(res!.headers.get("Cache-Control")).toBe("private, max-age=3600");
@@ -87,7 +85,7 @@ describe("GET /photo/{id}", () => {
   it("guesses the content type from the extension when R2 has none", async () => {
     const bucket = makeBucket({ "photos/b.HEIC": { body: "x" } });
     const { runDb } = fakeDb(() => [{ storage_path: "photos/b.HEIC", hidden_at: null }]);
-    const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(res!.headers.get("Content-Type")).toBe("image/heic");
   });
 
@@ -95,11 +93,11 @@ describe("GET /photo/{id}", () => {
     const bucket = makeBucket({ "photos/a.jpg": { body: "x" } });
     const { runDb } = fakeDb(() => [{ storage_path: "photos/a.jpg", hidden_at: "2026-12-01T00:00:00+00:00" }]);
     authState.admin = false;
-    let res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    let res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(res!.status).toBe(404);
     expect(bucket.get).not.toHaveBeenCalled();
     authState.admin = true;
-    res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(res!.status).toBe(200);
     expect(res!.headers.get("Cache-Control")).toBe("private, no-store");
   });
@@ -107,10 +105,10 @@ describe("GET /photo/{id}", () => {
   it("404s an unknown photo and missing bytes", async () => {
     const bucket = makeBucket({});
     let { runDb } = fakeDb(() => []);
-    let res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    let res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(await res!.json()).toEqual({ detail: "Photo not found" });
     ({ runDb } = fakeDb(() => [{ storage_path: "photos/gone.jpg", hidden_at: null }]));
-    res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+    res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
     expect(res!.status).toBe(404);
     expect(await res!.json()).toEqual({ detail: "Photo bytes not found" });
   });
@@ -119,7 +117,7 @@ describe("GET /photo/{id}", () => {
     const bucket = makeBucket({});
     for (const bad of ["thumbs/x.jpg", "photos/../secret", "photos\\x.jpg"]) {
       const { runDb } = fakeDb(() => [{ storage_path: bad, hidden_at: null }]);
-      const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+      const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
       expect(res!.status).toBe(403);
     }
     expect(bucket.get).not.toHaveBeenCalled();
@@ -129,7 +127,7 @@ describe("GET /photo/{id}", () => {
     const bucket = makeBucket({ "photos/v.mov": { body: "0123456789", type: "video/quicktime" } });
     const { runDb } = fakeDb(() => [{ storage_path: "photos/v.mov", hidden_at: null }]);
     const req = new Request(`${ORIGIN}/photo/${ID}`, { headers: { Range: range } });
-    return (await handleApi(req, env(bucket), makeCtx(), forward, runDb))!;
+    return (await handleApi(req, env(bucket), makeCtx(), runDb))!;
   };
 
   it("answers byte ranges with the span R2 actually returned", async () => {
@@ -152,7 +150,7 @@ describe("GET /photo/{id}", () => {
     const bucket = makeBucket({ "photos/a.jpg": { body: "x", type: "image/jpeg" } });
     const { runDb } = fakeDb(() => [{ storage_path: "photos/a.jpg", hidden_at: null }]);
     const req = new Request(`${ORIGIN}/photo/${ID}`, { headers: { "If-None-Match": '"etag"' } });
-    const res = await handleApi(req, env(bucket), makeCtx(), forward, runDb);
+    const res = await handleApi(req, env(bucket), makeCtx(), runDb);
     expect(res!.status).toBe(304);
     expect(res!.headers.get("ETag")).toBe('"etag"');
   });
@@ -164,7 +162,7 @@ describe("GET /photo/{id}", () => {
     });
     for (const [path, want] of [["photos/a.jpg", "image/jpeg"], ["photos/b.png", "image/png"]]) {
       const { runDb } = fakeDb(() => [{ storage_path: path, hidden_at: null }]);
-      const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), forward, runDb);
+      const res = await handleApi(new Request(`${ORIGIN}/photo/${ID}`), env(bucket), makeCtx(), runDb);
       expect(res!.headers.get("Content-Type")).toBe(want);
       expect(res!.headers.get("X-Content-Type-Options")).toBe("nosniff");
     }
@@ -173,18 +171,18 @@ describe("GET /photo/{id}", () => {
   it("404s an id that isn't 16 hex characters, with no database work", async () => {
     const runDb = vi.fn();
     for (const bad of ["abc", "..%2Fsecret", "0011223344556677z"]) {
-      const res = await handleApi(new Request(`${ORIGIN}/photo/${bad}`), env(makeBucket({})), makeCtx(), forward, runDb);
+      const res = await handleApi(new Request(`${ORIGIN}/photo/${bad}`), env(makeBucket({})), makeCtx(), runDb);
       expect(res!.status, bad).toBe(404);
     }
     expect(runDb).not.toHaveBeenCalled();
   });
 
-  it("goes to the container when there is no R2 binding", async () => {
+  it("answers 503 when there is no R2 binding", async () => {
     const { runDb } = fakeDb(() => []);
     const res = await handleApi(
-      new Request(`${ORIGIN}/photo/${ID}`), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb,
+      new Request(`${ORIGIN}/photo/${ID}`), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), runDb,
     );
-    expect(res).toBeNull();
+    expect(res!.status).toBe(503);
   });
 });
 
@@ -194,7 +192,7 @@ describe("POST /photo/{id}/hide and /unhide", () => {
   it("refuses non-admins before opening a database connection", async () => {
     authState.admin = false;
     const runDb = vi.fn();
-    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
+    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), runDb);
     expect(res!.status).toBe(403);
     expect(await res!.json()).toEqual({ detail: "admin only" });
     expect(runDb).not.toHaveBeenCalled();
@@ -203,7 +201,7 @@ describe("POST /photo/{id}/hide and /unhide", () => {
   it("404s a malformed id before opening a database connection", async () => {
     const runDb = vi.fn();
     const req = new Request(`${ORIGIN}/photo/..%2Fx/hide`, { method: "POST" });
-    const res = await handleApi(req, { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
+    const res = await handleApi(req, { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), runDb);
     expect(res!.status).toBe(404);
     expect(runDb).not.toHaveBeenCalled();
   });
@@ -213,7 +211,7 @@ describe("POST /photo/{id}/hide and /unhide", () => {
     const ctx = makeCtx();
     const { calls, runDb } = fakeDb(() => [{ hidden_at: "2026-12-07T00:00:00.000000+00:00" }]);
     const res = await handleApi(
-      post("hide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, ctx, forward, runDb,
+      post("hide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, ctx, runDb,
     );
     expect(await res!.json()).toEqual({ id: ID, hidden: true });
     expect(calls).toHaveLength(1);
@@ -231,7 +229,7 @@ describe("POST /photo/{id}/hide and /unhide", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { runDb } = fakeDb(() => [{ hidden_at: "t" }]);
     const res = await handleApi(
-      post("hide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, makeCtx(), forward, runDb,
+      post("hide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, makeCtx(), runDb,
     );
     expect(res!.status).toBe(200);
     expect(err).toHaveBeenCalled();
@@ -242,7 +240,7 @@ describe("POST /photo/{id}/hide and /unhide", () => {
     const bucket = makeBucket({});
     const { runDb } = fakeDb(() => [{ hidden_at: null }]);
     const res = await handleApi(
-      post("unhide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, makeCtx(), forward, runDb,
+      post("unhide"), { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket }, makeCtx(), runDb,
     );
     expect(await res!.json()).toEqual({ id: ID, hidden: false });
     expect(bucket.delete).not.toHaveBeenCalled();
@@ -251,17 +249,17 @@ describe("POST /photo/{id}/hide and /unhide", () => {
 
   it("404s an unknown photo", async () => {
     const { runDb } = fakeDb(() => []);
-    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
+    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), runDb);
     expect(res!.status).toBe(404);
   });
 
-  it("falls back to the container when the database fails", async () => {
+  it("answers 503 when the database fails", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { runDb } = fakeDb(() => {
       throw new Error("db down");
     });
-    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), forward, runDb);
-    expect(res!.status).toBe(299);
+    const res = await handleApi(post("hide"), { HYPERDRIVE: { connectionString: "x" } }, makeCtx(), runDb);
+    expect(res!.status).toBe(503);
     err.mockRestore();
   });
 });

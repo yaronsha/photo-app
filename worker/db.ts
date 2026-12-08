@@ -1,9 +1,8 @@
-// Postgres access for the Worker-side API.
+// Postgres access for the API.
 //
 // Prod reaches Supabase through a Hyperdrive binding (pooled, near the DB).
-// There is deliberately no direct-connection fallback: without the binding the
-// Worker API is off and every request goes to the container as before, so
-// merging this code changes nothing in prod until Hyperdrive is configured.
+// There is deliberately no direct-connection fallback: without the binding
+// the database endpoints answer 503.
 //
 // One client per request, closed after the response (Cloudflare's Hyperdrive
 // guidance: never share a client across requests).
@@ -39,7 +38,7 @@ export async function withDb<T>(
   const connectionString = env.HYPERDRIVE?.connectionString;
   if (!connectionString) throw new Error("HYPERDRIVE binding is not configured");
   // pg's defaults wait forever. A stalled connect or query must become an
-  // error, so handleApi falls back to the container instead of hanging.
+  // error (answered 503) instead of hanging the request.
   const client = new Client({
     connectionString,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,

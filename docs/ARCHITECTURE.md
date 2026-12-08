@@ -1,6 +1,24 @@
 # Architecture
 
-## Layers
+## Production (Cloudflare, Dec 2026)
+
+```
+browser ──► Cloudflare Access (sign-in) ──► Worker (worker/*.ts, TypeScript)
+                                              ├─ static web app (assets)
+                                              ├─ API: search, albums, photos, hide, me
+                                              ├─ /thumb: R2 + edge cache, Images binding on a miss
+                                              ├─► Hyperdrive ──► Supabase Postgres + pgvector
+                                              ├─► R2 (originals photos/, thumbs/)
+                                              └─► OpenAI (query embedding)
+indexer (Python, run locally) ──► Supabase + R2 + OpenAI (captions, embeddings)
+```
+
+The whole API runs in the Worker; there is no backend server. The Python
+FastAPI app below is the local-dev server and the reference the Worker is
+parity-tested against ([API.md](API.md#where-the-api-runs)). Indexing, faces
+and Alembic migrations stay in Python.
+
+## Layers (Python app, local dev)
 
 ```
 ┌─────────────────────────────────────────────────────┐

@@ -2,23 +2,16 @@
 
 FastAPI app: `app/api/main.py`. Run via `uv run uvicorn app.api.main:app --reload --port 8000`.
 
-Schema initialized on startup. Thumbnail cache dir created on startup.
+## Where the API runs
 
-## Where each endpoint runs (JavaScript port in progress)
+In production the whole API is the Cloudflare Worker: `worker/api.ts` (SQL in `worker/queries.ts` and `worker/search.ts`), `/thumb/*` in `worker/thumb.ts` + `worker/thumbgen.ts`, and the database through the `HYPERDRIVE` binding. There is no backend server: the Python FastAPI app (`app/api/main.py`) used to run in a Cloudflare Container and is now only the local-dev server (`uvicorn`) and the reference the parity tests check the Worker against. Its responses and error bodies (`{"detail": "..."}`) match, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`). Where they differ:
 
-The API is moving from the Python container into the Cloudflare Worker, one group of endpoints at a time. Endpoints marked **Worker** below are answered by `worker/api.ts` (SQL in `worker/queries.ts` and `worker/search.ts`) when the Worker has a `HYPERDRIVE` binding; without one they still go to the container. Responses and error bodies (`{"detail": "..."}`) are the same on both paths, except 422 validation errors (an out-of-range `limit`/`offset`; non-integer spellings go to the container), where the Worker's `detail` is a plain message instead of FastAPI's list of error objects, pinned by a shared golden file (`tests/fixtures/worker_parity/`, checked by `tests/test_worker_parity.py` and `worker/queries.pg.test.ts`).
+- 422 bodies: the Worker's `detail` is a plain message, not FastAPI's list of error objects.
+- Spellings only Python accepted are rejected: dates other than `YYYY-MM-DD` (400), ints other than plain digits such as `5.0` or `+5` (422), `include_docs` words other than pydantic's (422), `date_to=9999-12-31` (400; Python answered 500).
+- A database or OpenAI failure is logged and answered `503 {"detail": "temporarily unavailable, try again"}`; a missing `HYPERDRIVE` binding gives 503 `database is not configured`, a missing `OPENAI_API_KEY` 503 `search is not configured` (for a query), a missing `R2_THUMBS` 503 on `/photo/{id}`.
+- A worker-first path that is no endpoint (or the wrong method) gets `404 {"detail": "Not Found"}`.
 
-`/search` on the Worker embeds the query with OpenAI (the Worker's `OPENAI_API_KEY` secret, base64 float32 like the Python SDK) and runs the same pgvector SQL, so scores match. It goes to the container when the key isn't set, when the OpenAI call or the database fails, for `date_to=9999-12-31` (Python overflows on the day after), and for parameter spellings only Python parses (`date_from=20190701`, week dates, `include_docs` words other than pydantic's, `limit`/`offset` like `5.0` or `+5`). The model is `embed_model` from `config.json`, the same one the indexer uses.
-
-- Worker responses carry `X-Api-Backend: worker`.
-- A request with `X-Api-Backend: container` skips the Worker path (side-by-side checks).
-- A database error on the Worker path is logged and the request is retried on the container.
-
-| Endpoint | Served by |
-|---|---|
-| `GET /search`, `GET /people`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/albums/{id}/photos`, `GET /photo/{id}/info`, `GET /photo/{id}`, `POST /photo/{id}/hide`, `POST /photo/{id}/unhide` | **Worker** |
-| `GET /api/me`, `POST /auth/exchange` | **Worker** (from the verified token, no database) |
-| `GET /thumb/{id}` | Worker (R2 + edge cache; on an R2 miss it makes the thumb with the Images binding). Container only when that fails (no `IMAGES` binding, an original over 20 MB, a format Images can't read) |
+`/search` embeds the query with OpenAI (the Worker's `OPENAI_API_KEY` secret, base64 float32 like the Python SDK; model `embed_model` from `config.json`, the same one the indexer uses) and runs the same pgvector SQL, so scores match. Responses carry `X-Api-Backend: worker`.
 
 ## Endpoints
 
@@ -115,22 +108,22 @@ The album's non-hidden photos, oldest first (undated last), in the `/search` res
 ### `GET /thumb/{photo_id}`
 Returns the 400×400 JPEG thumbnail bytes for `photo_id` (16 hex chars), cached at `thumbs/{photo_id}.jpg` in the storage backend. EXIF orientation is baked in at generation time (`ImageOps.exif_transpose`).
 
-**In production this endpoint is served by the Cloudflare Worker isolate, not the container** (see issue #51 / `worker/thumb.ts`):
+**In production this endpoint is served by the Worker** (`worker/thumb.ts`):
 
 - The Worker verifies auth (JWT + email allowlist, ported from `app/api/auth.py`) on **every** request, then checks the edge cache (`caches.default`), then reads the object from the `R2_THUMBS` binding.
 - A hit returns the JPEG bytes directly with `Content-Type: image/jpeg` and `Cache-Control: public, max-age=31536000, immutable` (safe because `photo_id` is a content hash, so a key never maps to different bytes). Responses are stored at the edge via `ctx.waitUntil(caches.default.put(...))`, so repeat/cross-user requests are served from cache.
-- If the object isn't in R2 yet (thumb not pre-generated by `--step thumb`), the Worker makes it (`worker/thumbgen.ts`): same visibility rules as the container (unknown or hidden-to-non-admin → 404 `Photo not found`), the original is read from R2 and resized by the `IMAGES` (Cloudflare Images) binding to fit 400×400 (never upscaled), JPEG quality 85, EXIF orientation applied. It's stored at `thumbs/{photo_id}.jpg` (the next request edge-caches it from R2). After the write the Worker checks `hidden_at` again: if a hide landed meanwhile, it deletes the stored thumb. A hidden photo opened by an admin is returned with `Cache-Control: private, no-store` and never stored. If the Worker can't make it (no `IMAGES` or `HYPERDRIVE` binding, a non-image such as a video, an original over the binding's 20 MB input limit, a format Images can't read, a database error, or a request with `X-Api-Backend: container`), the Worker **falls through to the container** `/thumb/{photo_id}` endpoint below. The 302 from that path is not cached.
+- If the object isn't in R2 yet (thumb not pre-generated by `--step thumb`), the Worker makes it (`worker/thumbgen.ts`): same visibility rules as Python (unknown or hidden-to-non-admin → 404 `Photo not found`), the original is read from R2 and resized by the `IMAGES` (Cloudflare Images) binding to fit 400×400 (never upscaled), JPEG quality 85, EXIF orientation applied. It's stored at `thumbs/{photo_id}.jpg` (the next request edge-caches it from R2). After the write the Worker checks `hidden_at` again: if a hide landed meanwhile, it deletes the stored thumb. A hidden photo opened by an admin is returned with `Cache-Control: private, no-store` and never stored. A file that can never get a thumb here (a non-image such as a video, or an original over the binding's 20 MB input limit) gets `404 {"detail": "No thumbnail for this file"}`. A failure (Images can't read the file, a database error, no `IMAGES` or `HYPERDRIVE` binding) gets `503 {"detail": "Thumbnail unavailable"}`; both with `Cache-Control: no-store`. Without those bindings visibility isn't checked, so a hidden photo then also gets the 503 instead of 404 (it reveals nothing). Known gap: the 2 corrupt originals (`2411970bc3d106a8`, `96b241aad9fe02fb`) have no thumb; Pillow couldn't make them either.
 
-The container endpoint (`app/api/main.py`) is now only the fall-through for those failures. It returns a **302 redirect** to a short-TTL presigned URL: with `STORAGE_BACKEND=r2` the redirect points to R2 directly; with `STORAGE_BACKEND=local` it points to `/local/<key>` served as static files. (When auth is disabled or running purely against the container, this is also the path you get.)
+The Python endpoint (`app/api/main.py`, local dev only) makes the thumb with Pillow and returns a **302 redirect** to a short-TTL presigned URL (`/local/<key>` with `STORAGE_BACKEND=local`).
 
 ### `GET /photo/{photo_id}`
-The original file. **Worker:** streamed from the R2 binding (Content-Type from R2 metadata only when it is `image/*` or `video/*` and not SVG, else from the extension; `X-Content-Type-Options: nosniff`; `Range` and `If-None-Match` (304) supported; ids must be 16 hex characters, else 404; `Cache-Control: private, max-age=3600`, or `private, no-store` for a hidden photo an admin opens). **Container (local dev / fallback):** a **302 redirect** to a 1-hour presigned URL. 404 `Photo not found` for an unknown id or a hidden photo and a non-admin; 404 `Photo bytes not found` when the object is missing.
+The original file. **Worker:** streamed from the R2 binding (Content-Type from R2 metadata only when it is `image/*` or `video/*` and not SVG, else from the extension; `X-Content-Type-Options: nosniff`; `Range` and `If-None-Match` (304) supported; ids must be 16 hex characters, else 404; `Cache-Control: private, max-age=3600`, or `private, no-store` for a hidden photo an admin opens). **Python (local dev):** a **302 redirect** to a 1-hour presigned URL. 404 `Photo not found` for an unknown id or a hidden photo and a non-admin; 404 `Photo bytes not found` when the object is missing.
 
 **Storage-key guard:** `storage_path` must start with `photos/` and contain no `..` segments. Otherwise 403.
 
 ### `GET /api/auth-mode`
 
-Answered by the Worker (no container). `{"mode": "access" | "supabase" | "none" | "misconfigured"}`: which sign-in the server enforces, so the web app knows whether to show its own login screen. No auth needed (under Cloudflare Access it is behind Access like everything else). Not served by FastAPI in local dev; the web app then falls back to its Supabase/none behavior.
+Answered by the Worker. `{"mode": "access" | "supabase" | "none" | "misconfigured"}`: which sign-in the server enforces, so the web app knows whether to show its own login screen. No auth needed (under Cloudflare Access it is behind Access like everything else). Not served by FastAPI in local dev; the web app then falls back to its Supabase/none behavior.
 
 ### `GET /api/me`
 Returns the authenticated caller's identity (email, sub, whether auth is enforced, whether they're an admin). Useful for frontend sanity check. The UI uses `is_admin` to show hide controls; the server re-checks on every admin call.
@@ -142,7 +135,7 @@ Returns the authenticated caller's identity (email, sub, whether auth is enforce
 ### `POST /photo/{photo_id}/hide` and `POST /photo/{photo_id}/unhide`
 **Admin only** (`require_admin`: email in `ADMIN_EMAILS`, else 403). Hides a photo from every non-admin, or makes it visible again. On the Worker, the admin check and the 16-hex id check run before any database connection opens. Idempotent. Sets `photos.hidden_at` / `hidden_by` (cleared on unhide). Returns `{"id": "...", "hidden": true}`. 404 if the photo doesn't exist.
 
-For non-admins a hidden photo behaves as if it didn't exist: it's left out of `/search`, and `/photo/{id}/info`, `/photo/{id}` and the container `/thumb/{id}` return 404. Thumbnails: the Worker's `/thumb/*` fast path serves straight from R2 + edge cache without a DB check, so hiding also deletes `thumbs/{id}.jpg` from storage, and the Worker purges its edge-cache entry after a successful hide (`setHidden` in `worker/photos.ts`; `handleHide` in `worker/thumb.ts` on the container fallback). `hidden_at` keeps Python's `isoformat()` shape (`2026-12-07T22:25:40.123000+00:00`), and a second hide keeps the first `hidden_at` / `hidden_by`. Later requests fall through to the container, which 404s for non-admins. For admins the container returns a hidden photo's thumb bytes directly (`Cache-Control: private, no-store`) and never stores it. Unhide needs nothing: the next request regenerates the thumb. Remaining gap: other edge locations and browsers that already cached the thumb (1-year immutable) keep it until their cache expires. The same goes for originals: a browser that opened one in the hour before the hide keeps it until its `max-age=3600` runs out.
+For non-admins a hidden photo behaves as if it didn't exist: it's left out of `/search`, and `/photo/{id}/info`, `/photo/{id}` and `/thumb/{id}` (when the thumb has to be made) return 404. Thumbnails: the Worker's `/thumb/*` fast path serves straight from R2 + edge cache without a DB check, so hiding also deletes `thumbs/{id}.jpg` from storage, and the Worker purges its edge-cache entry after a successful hide (`setHidden` in `worker/photos.ts`). `hidden_at` keeps Python's `isoformat()` shape (`2026-12-07T22:25:40.123000+00:00`), and a second hide keeps the first `hidden_at` / `hidden_by`. Later requests miss R2, and the Worker's thumb maker 404s for non-admins; for admins it returns the thumb bytes directly (`Cache-Control: private, no-store`) and never stores them. Unhide needs nothing: the next request regenerates the thumb. Remaining gap: other edge locations and browsers that already cached the thumb (1-year immutable) keep it until their cache expires. The same goes for originals: a browser that opened one in the hour before the hide keeps it until its `max-age=3600` runs out.
 
 ### `POST /auth/exchange`
 Fallback for cookie-based `<img>` auth (the default flow uses signed-URL redirects and doesn't need this). Validates the bearer in `Authorization: Bearer <jwt>` and returns `{"ok": true, "email": "..."}`. Frontend would set `sb_jwt` httpOnly cookie via this endpoint if it needed cookie-carrying `<img>` requests.

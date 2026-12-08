@@ -15,7 +15,6 @@ import type { Db } from "./db";
 const ORIGIN = "https://app.example";
 const ENV = { HYPERDRIVE: { connectionString: "x" }, OPENAI_API_KEY: "sk-test" };
 const ctx = { waitUntil: () => undefined } as unknown as ExecutionContext;
-const forward = vi.fn(async () => new Response("container", { status: 299 }));
 
 function fakeDb(handler: (sql: string, params: unknown[]) => unknown[] = () => []) {
   const calls: { sql: string; params: unknown[] }[] = [];
@@ -38,9 +37,7 @@ async function get(
   const res = await handleApi(
     new Request(`${ORIGIN}/search?${qs}`),
     (opts.env ?? ENV) as never,
-    ctx,
-    forward,
-    db.runDb,
+    ctx, db.runDb,
     () => embed,
   );
   return { res, db, embed };
@@ -48,7 +45,6 @@ async function get(
 
 beforeEach(() => {
   authState.admin = true;
-  forward.mockClear();
 });
 
 describe("GET /search on the Worker", () => {
@@ -81,20 +77,28 @@ describe("GET /search on the Worker", () => {
     expect(vec.params.at(-1)).toBe(10);
   });
 
-  it("goes to the container when the OpenAI call fails", async () => {
+  it("answers 503 when the OpenAI call fails", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { res } = await get("q=beach", {
       embed: async () => {
         throw new Error("openai down");
       },
     });
-    expect(res!.status).toBe(299);
+    expect(res!.status).toBe(503);
     err.mockRestore();
   });
 
-  it("goes to the container for a query when OPENAI_API_KEY is missing", async () => {
-    const { res } = await get("q=beach", { env: { HYPERDRIVE: { connectionString: "x" } } });
-    expect(res).toBeNull();
+  it("makes no OpenAI call when there is no database binding", async () => {
+    const { res, embed } = await get("q=beach", { env: { OPENAI_API_KEY: "sk-test" } });
+    expect(res!.status).toBe(503);
+    expect(embed).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 for a query when OPENAI_API_KEY is missing", async () => {
+    const { res, db } = await get("q=beach", { env: { HYPERDRIVE: { connectionString: "x" } } });
+    expect(res!.status).toBe(503);
+    expect(await res!.json()).toEqual({ detail: "search is not configured" });
+    expect(db.runDb).not.toHaveBeenCalled();
   });
 
   it("serves browse (no query) without an OpenAI key", async () => {
@@ -103,10 +107,17 @@ describe("GET /search on the Worker", () => {
     expect(embed).not.toHaveBeenCalled();
   });
 
-  it("leaves spellings Python parses differently to the container", async () => {
-    for (const qs of ["date_from=20190701", "date_to=2019-W01-1", "include_docs=maybe", "date_to=9999-12-31"]) {
-      const { res } = await get(qs);
-      expect(res, qs).toBeNull();
+  it("rejects spellings only Python took (other ISO dates, odd booleans)", async () => {
+    const cases: [string, number][] = [
+      ["date_from=20190701", 400],
+      ["date_to=2019-W01-1", 400],
+      ["date_to=9999-12-31", 400],
+      ["include_docs=maybe", 422],
+    ];
+    for (const [qs, status] of cases) {
+      const { res, db } = await get(qs);
+      expect(res!.status, qs).toBe(status);
+      expect(db.runDb, qs).not.toHaveBeenCalled();
     }
   });
 
@@ -156,13 +167,6 @@ describe("GET /search on the Worker", () => {
     expect(embed).not.toHaveBeenCalled();
   });
 
-  it("is skipped when the caller forces the container", async () => {
-    const res = await handleApi(
-      new Request(`${ORIGIN}/search?q=x`, { headers: { "X-Api-Backend": "container" } }),
-      ENV as never, ctx, forward, fakeDb().runDb,
-    );
-    expect(res).toBeNull();
-  });
 });
 
 describe("search helpers", () => {
@@ -177,16 +181,16 @@ describe("search helpers", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const db = fakeDb((sql) => (sql.includes("count(*)") ? [{ count: "0" }] : []));
-    await handleApi(new Request(`${ORIGIN}/search?q=x`), ENV as never, ctx, forward, db.runDb);
+    await handleApi(new Request(`${ORIGIN}/search?q=x`), ENV as never, ctx, db.runDb);
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(init.body as string).model).toBe(config.embed_model);
     vi.unstubAllGlobals();
   });
 
-  it("leaves int spellings only pydantic accepts to the container, and reads the last value", async () => {
+  it("takes only plain-digit ints (422 otherwise) and reads the last value", async () => {
     for (const qs of ["limit=5.0", "limit=%2B5", "offset=%205%20", "limit=1_0"]) {
       const { res } = await get(`${qs}&date_from=2019-01-01`);
-      expect(res, qs).toBeNull();
+      expect(res!.status, qs).toBe(422);
     }
     const db = fakeDb();
     await get("limit=10&limit=20&date_from=2019-01-01", { db });
@@ -229,7 +233,7 @@ describe("search helpers", () => {
       expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-test");
     });
 
-    it("throws on an HTTP error (the request then goes to the container)", async () => {
+    it("throws on an HTTP error (the request then gets a 503)", async () => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 429 })));
       await expect(openAiEmbed("k", "m")("x")).rejects.toThrow("HTTP 429");
     });
