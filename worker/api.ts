@@ -1,10 +1,12 @@
 // Worker-side API: the endpoints that have moved out of the Python container.
 //
-// Moved so far: GET /search, GET /people, GET /api/me, POST /auth/exchange, /api/albums, /api/albums/{id},
+// Moved so far: GET /search, /people, /api/me, /api/albums, /api/albums/{id},
 // /api/albums/{id}/photos, /photo/{id}/info, GET /photo/{id} (the original,
-// streamed from R2), POST /photo/{id}/hide and /unhide (admin). Everything
-// else (thumbnails missing from R2 when there is no Images binding) goes to the
-// container.
+// streamed from R2), POST /photo/{id}/hide and /unhide (admin), and
+// POST /auth/exchange. /thumb/* is in thumb.ts: a thumb missing from R2 is
+// made on the Worker (thumbgen.ts) and goes to the container only when that
+// can't (no Images binding, a non-image or an original over 20 MB, Images
+// can't read the file, a database error).
 //
 // Safety valves while the port is in progress:
 // - No HYPERDRIVE binding → this handler steps aside (returns null) and the

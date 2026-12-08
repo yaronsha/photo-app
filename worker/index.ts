@@ -63,7 +63,7 @@ export default {
         ctx,
         (req) => getContainer(env.API_CONTAINER, "api").fetch(req),
         (id, claims) =>
-          thumbOnMiss(env, ctx, url.origin, id, isAdmin(claims, env), (fn) => withDb(env, ctx, fn)),
+          thumbOnMiss(env, request, id, isAdmin(claims, env), (fn) => withDb(env, ctx, fn)),
       );
     }
 
