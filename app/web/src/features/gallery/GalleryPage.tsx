@@ -35,15 +35,15 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [dateFrom] = useSearchParamString('date_from');
   const [dateTo] = useSearchParamString('date_to');
   const [, setSearchParams] = useSearchParams();
-  const [personIds, setPersonIds] = useSearchParamArray('person_id');
-  const [peopleMode, setPeopleMode] = useSearchParamString('people_mode', 'any');
-  const [albumId, setAlbumId] = useSearchParamString('album');
+  const [personIds] = useSearchParamArray('person_id');
+  const [peopleMode] = useSearchParamString('people_mode', 'any');
+  const [albumId] = useSearchParamString('album');
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
 
   const { data: people } = usePeople();
-  const [view, setView] = useSearchParamString('view');
+  const [view] = useSearchParamString('view');
   const hiddenOnly = isAdmin && view === 'hidden';
 
   const setHidden = useSetPhotoHidden();
@@ -105,9 +105,39 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   fetchNextPageRef.current = fetchNextPage;
   const pendingAdvanceRef = useRef(false);
 
+  // The search box is the source of truth: its text goes to the URL on submit,
+  // on blur, and with every filter change (below). The URL is read back only
+  // on load and on back/forward, so a shared or restored link fills the box.
   function handleSearch() {
     const trimmed = inputQ.trim();
-    setQ(trimmed);
+    if (trimmed !== q) setQ(trimmed);
+  }
+
+  // Every filter change also commits what's in the search box, in the same URL
+  // update, so the box and the `q` the results are searched with never differ.
+  function updateParams(change: (next: URLSearchParams) => void) {
+    const trimmed = inputQ.trim();
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      change(next);
+      if (trimmed) next.set('q', trimmed);
+      else next.delete('q');
+      return next;
+    }, { replace: true });
+  }
+
+  function setParam(key: string, value: string) {
+    updateParams(next => {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    });
+  }
+
+  function handleQueryChange(v: string) {
+    setInputQ(v);
+    // Clearing the box (Escape, the native clear button, or deleting the text)
+    // drops the query right away instead of leaving a stale `q` in the URL.
+    if (!v.trim() && q) setQ('');
   }
 
   function handleSuggestion(s: string) {
@@ -116,26 +146,24 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   }
 
   function handlePersonToggle(id: string) {
-    if (personIds.includes(id)) {
-      setPersonIds(personIds.filter(p => p !== id));
-    } else {
-      setPersonIds([...personIds, id]);
-    }
+    const ids = personIds.includes(id) ? personIds.filter(p => p !== id) : [...personIds, id];
+    updateParams(next => {
+      next.delete('person_id');
+      ids.forEach(p => next.append('person_id', p));
+    });
   }
 
   function handleModeToggle() {
-    setPeopleMode(peopleMode === 'any' ? 'all' : 'any');
+    setParam('people_mode', peopleMode === 'any' ? 'all' : 'any');
   }
 
   function handleDateApply(from: string, to: string) {
-    setSearchParams(prev => {
-      const next = new URLSearchParams(prev);
+    updateParams(next => {
       if (from) next.set('date_from', from);
       else next.delete('date_from');
       if (to) next.set('date_to', to);
       else next.delete('date_to');
-      return next;
-    }, { replace: true });
+    });
   }
 
   const openPhoto = useCallback((index: number) => {
@@ -177,7 +205,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
 
   return (
     <>
-      <TopBar query={inputQ} onQueryChange={setInputQ} onSearch={handleSearch} isPending={inputQ.trim() !== q} />
+      <TopBar query={inputQ} onQueryChange={handleQueryChange} onSearch={handleSearch} isPending={inputQ.trim() !== q} />
 
       <main className="flex-1 px-margin-mobile md:px-margin-desktop py-lg">
         {/* Filters Header */}
@@ -207,7 +235,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
                 />
               )}
             </div>
-            <AlbumFilter albumId={albumId} onChange={setAlbumId} />
+            <AlbumFilter albumId={albumId} onChange={id => setParam('album', id)} />
             {isAdmin && (
               <div className="flex flex-col gap-md">
                 <h3 className="text-label-md text-on-surface-variant uppercase tracking-wider">
@@ -215,7 +243,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setView(hiddenOnly ? '' : 'hidden')}
+                  onClick={() => setParam('view', hiddenOnly ? '' : 'hidden')}
                   aria-pressed={hiddenOnly}
                   className={`flex items-center gap-sm rounded-xl px-md py-sm border transition-colors ${
                     hiddenOnly

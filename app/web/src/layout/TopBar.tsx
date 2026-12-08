@@ -27,6 +27,7 @@ export function TopBar({ query, onQueryChange, onSearch, isPending }: TopBarProp
             value={query}
             onChange={e => onQueryChange(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') onSearch(); }}
+            onBlur={onSearch}
             placeholder="Search your archive"
             aria-label="Search photos"
             className="w-full bg-surface-container-low border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary rounded-xl py-sm pl-[48px] pr-[40px] text-body-md transition-all outline-none"
