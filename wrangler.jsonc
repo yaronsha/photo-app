@@ -51,7 +51,10 @@
 
   // The Python API ran here as a Cloudflare Container (Durable Object
   // ApiContainer) until the API moved into this Worker. v2 deletes that
-  // class; it held no data.
+  // class; it held no data. Migrations are append-only: bringing the
+  // container back means a new tag (v3, new_sqlite_classes ApiContainer)
+  // plus the containers block, the DO binding and the class export, not a
+  // revert.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ApiContainer"] },
     { "tag": "v2", "deleted_classes": ["ApiContainer"] }

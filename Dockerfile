@@ -1,3 +1,6 @@
+# UNUSED since PR 90 (Dec 2026): the API runs in the Cloudflare Worker and
+# wrangler no longer builds this image. Kept only for a possible rollback to
+# the container (see the migrations note in wrangler.jsonc).
 FROM python:3.12-slim
 RUN pip install --no-cache-dir uv
 WORKDIR /app

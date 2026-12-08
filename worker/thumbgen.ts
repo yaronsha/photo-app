@@ -11,8 +11,8 @@ export const THUMB_QUALITY = 85;
 // The Images binding refuses inputs over 20 MB.
 export const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
-/** The Images binding can't make this one (too big, not an image): the
- *  caller falls back. */
+/** This file can never get a thumb here (not an image, or over the Images
+ *  binding's 20 MB input limit): answered 404, not a retryable 503. */
 export class CantMakeThumb extends Error {}
 
 const WORKER = { "X-Api-Backend": "worker" };
@@ -38,12 +38,13 @@ export async function generateThumb(
     throw new CantMakeThumb(`not an image: ${row.storage_path}`);
   }
 
+  // Size first (a HEAD, no bytes), so an original Images can't take is
+  // never downloaded.
+  const head = await bucket.head(row.storage_path as string);
+  if (head === null) throw new PhotoError(404, "Photo bytes not found");
+  if (head.size > MAX_INPUT_BYTES) throw new CantMakeThumb(`original is ${head.size} bytes`);
   const src = await bucket.get(row.storage_path as string);
   if (src === null) throw new PhotoError(404, "Photo bytes not found");
-  if (src.size > MAX_INPUT_BYTES) {
-    await src.body.cancel();
-    throw new CantMakeThumb(`original is ${src.size} bytes`);
-  }
 
   const result = await images
     .input(src.body)
@@ -94,10 +95,12 @@ export interface ThumbGenEnv {
   R2_THUMBS: R2Bucket;
 }
 
-/** What /thumb does on an R2 miss: make the thumb, or null when it can't
- *  (no database or Images binding, a non-image or an original over 20 MB,
- *  and, logged, when Images can't read the file or the database errors).
- *  The caller answers null with 503. */
+/** What /thumb does on an R2 miss: make the thumb; 404 for an unknown or
+ *  hidden photo (non-admin), missing bytes, a non-image or an original over
+ *  20 MB; null (the caller answers 503) when there is no database or Images
+ *  binding, and, logged, when Images can't read the file or the database
+ *  errors. Without the bindings visibility isn't checked, so a hidden photo
+ *  then gets that 503 too (it reveals nothing). */
 export async function thumbOnMiss(
   env: ThumbGenEnv,
   photoId: string,
@@ -112,7 +115,12 @@ export async function thumbOnMiss(
     if (err instanceof PhotoError) {
       return Response.json({ detail: err.detail }, { status: err.status, headers: WORKER });
     }
-    if (err instanceof CantMakeThumb) return null;
+    if (err instanceof CantMakeThumb) {
+      return Response.json(
+        { detail: "No thumbnail for this file" },
+        { status: 404, headers: { ...WORKER, "Cache-Control": "no-store" } },
+      );
+    }
     console.error(
       JSON.stringify({
         msg: "thumb generation failed",

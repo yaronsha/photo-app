@@ -88,6 +88,12 @@ describe("GET /search on the Worker", () => {
     err.mockRestore();
   });
 
+  it("makes no OpenAI call when there is no database binding", async () => {
+    const { res, embed } = await get("q=beach", { env: { OPENAI_API_KEY: "sk-test" } });
+    expect(res!.status).toBe(503);
+    expect(embed).not.toHaveBeenCalled();
+  });
+
   it("answers 503 for a query when OPENAI_API_KEY is missing", async () => {
     const { res, db } = await get("q=beach", { env: { HYPERDRIVE: { connectionString: "x" } } });
     expect(res!.status).toBe(503);

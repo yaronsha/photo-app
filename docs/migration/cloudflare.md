@@ -1,3 +1,5 @@
+> **Historical.** The Python container described here was removed in PR 90 (Dec 2026): the whole API now runs in the Worker (see [../API.md](../API.md#where-the-api-runs) and [../ARCHITECTURE.md](../ARCHITECTURE.md)). Kept for the record and for a possible rollback (which needs a new migration tag, see `wrangler.jsonc`).
+
 # Cloudflare Deploy (supersedes Vercel)
 
 Phase 5, Cloudflare edition. Replaces [deploy.md](deploy.md) (Vercel) — abandoned

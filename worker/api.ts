@@ -246,8 +246,8 @@ function matchRoute(request: Request, url: URL, env: ApiEnv, makeEmbed: MakeEmbe
   return null;
 }
 
-/** Answer an API request, or null when the path is not an API endpoint
- *  (the caller answers 404 / 405). */
+/** Answer an API request, or null when the path is not an API endpoint or
+ *  the method is wrong (index.ts answers 404). */
 export async function handleApi(
   request: Request,
   env: ApiEnv,
@@ -287,6 +287,9 @@ export async function handleApi(
   const auth = await verifyAuth(request, env);
   if (!auth.ok) return json({ detail: auth.detail }, auth.status);
 
+  // Before route(): /search starts its OpenAI call there, which must not
+  // happen when the database can't answer anyway.
+  if (!dbConfigured(env)) return json({ detail: "database is not configured" }, 503);
   let handler: Handler;
   try {
     handler = route(url, auth.claims, env);
@@ -294,7 +297,6 @@ export async function handleApi(
     if (err instanceof HttpError) return json({ detail: err.detail }, err.status);
     throw err;
   }
-  if (!dbConfigured(env)) return json({ detail: "database is not configured" }, 503);
 
   try {
     return await runDb((db) => handler(db, auth.claims, env, { ctx, request, url }));

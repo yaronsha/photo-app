@@ -6,10 +6,14 @@ const ID = "0011223344556677";
 
 function makeBucket(objects: Record<string, { size?: number }>) {
   return {
+    head: vi.fn(async (key: string) => {
+      const o = objects[key];
+      return o ? { size: o.size ?? 10 } : null;
+    }),
     get: vi.fn(async (key: string) => {
       const o = objects[key];
       if (!o) return null;
-      return { size: o.size ?? 10, body: { cancel: vi.fn(async () => undefined) } };
+      return { size: o.size ?? 10, body: "ORIGINAL" };
     }),
     put: vi.fn(async () => ({ httpEtag: '"thumb-etag"' })),
   };
@@ -127,30 +131,28 @@ describe("thumbOnMiss", () => {
     log.mockRestore();
   });
 
-  it("skips non-images without touching Images or R2", async () => {
-    const bucket = makeBucket({ "photos/a.mov": {}, "photos/a.jpg": {} });
+  it("answers 404 (no-store) for a non-image or an original over 20 MB, without downloading it", async () => {
+    const bucket = makeBucket({ "photos/a.mov": {}, "photos/big.heic": { size: MAX_INPUT_BYTES + 1 } });
     const { images } = makeImages();
-    expect(
-      await thumbOnMiss(env(bucket, images), ID, true, runDbFor([{ storage_path: "photos/a.mov", hidden_at: null }])),
-    ).toBeNull();
+    for (const path of ["photos/a.mov", "photos/big.heic"]) {
+      const res = await thumbOnMiss(env(bucket, images), ID, true, runDbFor([{ storage_path: path, hidden_at: null }]));
+      expect(res!.status, path).toBe(404);
+      expect(await res!.json()).toEqual({ detail: "No thumbnail for this file" });
+      expect(res!.headers.get("Cache-Control")).toBe("no-store");
+    }
     expect(images.input).not.toHaveBeenCalled();
     expect(bucket.get).not.toHaveBeenCalled();
   });
 
-  it("returns null (503) when Images fails, the original is too big, or a binding is missing", async () => {
+  it("returns null (503) when Images fails or a binding is missing", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const rows = [{ storage_path: "photos/a.mov", hidden_at: null }];
+    const rows = [{ storage_path: "photos/a.heic", hidden_at: null }];
+    const bucket = makeBucket({ "photos/a.heic": {} });
     const failing = makeImages(new Error("unsupported format")).images;
-    expect(
-      await thumbOnMiss(env(makeBucket({ "photos/a.mov": {} }), failing), ID, true, runDbFor(rows)),
-    ).toBeNull();
+    expect(await thumbOnMiss(env(bucket, failing), ID, true, runDbFor(rows))).toBeNull();
+    expect(err).toHaveBeenCalledOnce();
 
-    const big = makeBucket({ "photos/a.mov": { size: MAX_INPUT_BYTES + 1 } });
-    const { images } = makeImages();
-    expect(await thumbOnMiss(env(big, images), ID, true, runDbFor(rows))).toBeNull();
-    expect(images.input).not.toHaveBeenCalled();
-
-    const noImages = { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: big as unknown as R2Bucket };
+    const noImages = { HYPERDRIVE: { connectionString: "x" }, R2_THUMBS: bucket as unknown as R2Bucket };
     expect(await thumbOnMiss(noImages, ID, true, runDbFor(rows))).toBeNull();
     err.mockRestore();
   });
