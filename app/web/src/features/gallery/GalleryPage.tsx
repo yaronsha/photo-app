@@ -106,8 +106,9 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const pendingAdvanceRef = useRef(false);
 
   // The search box is the source of truth: its text goes to the URL on submit,
-  // on blur, and with every filter change (below). The URL is read back only
-  // on load and on back/forward, so a shared or restored link fills the box.
+  // on blur, and with every filter change (below). The box follows `q` only
+  // when something outside it changes the URL (load, a link, history), so a
+  // shared link fills the box.
   function handleSearch() {
     const trimmed = inputQ.trim();
     if (trimmed !== q) setQ(trimmed);
@@ -133,11 +134,12 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
     });
   }
 
-  function handleQueryChange(v: string) {
-    setInputQ(v);
-    // Clearing the box (Escape, the native clear button, or deleting the text)
-    // drops the query right away instead of leaving a stale `q` in the URL.
-    if (!v.trim() && q) setQ('');
+  // Escape or the native clear button drops the query right away instead of
+  // leaving a stale `q` in the URL. Plain deletes wait for submit or blur, so
+  // retyping a query doesn't search mid-edit.
+  function handleClear() {
+    setInputQ('');
+    if (q) setQ('');
   }
 
   function handleSuggestion(s: string) {
@@ -205,7 +207,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
 
   return (
     <>
-      <TopBar query={inputQ} onQueryChange={handleQueryChange} onSearch={handleSearch} isPending={inputQ.trim() !== q} />
+      <TopBar query={inputQ} onQueryChange={setInputQ} onClear={handleClear} onSearch={handleSearch} isPending={inputQ.trim() !== q} />
 
       <main className="flex-1 px-margin-mobile md:px-margin-desktop py-lg">
         {/* Filters Header */}

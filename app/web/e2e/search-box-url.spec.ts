@@ -51,6 +51,31 @@ test('picking a person searches with what the box shows', async ({ page }) => {
   await page.getByRole('button', { name: /Eran/ }).click();
   await expect.poll(() => qParam(page)).toBe('red');
   await expect.poll(() => searches.at(-1)?.searchParams.get('q')).toBe('red');
+  expect(searches.at(-1)?.searchParams.getAll('person_id')).toEqual(['eran']);
+  expect(searches.filter(u => u.searchParams.get('q') === 'red')).toHaveLength(1);
   expect(new URL(page.url()).searchParams.getAll('person_id')).toEqual(['eran']);
   await expect(box(page)).toHaveValue('red');
+});
+
+test('clicking a suggestion with text in the box searches the suggestion', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  await box(page).fill('bea');
+  await page.getByRole('button', { name: 'birthday party' }).click();
+  await expect.poll(() => qParam(page)).toBe('birthday party');
+  await expect(box(page)).toHaveValue('birthday party');
+});
+
+test('deleting the text to retype does not search mid-edit', async ({ page }) => {
+  const searches = await mockApi(page);
+  await page.goto('/?q=green&person_id=eran');
+  await expect(box(page)).toHaveValue('green');
+  await expect.poll(() => searches.length).toBeGreaterThan(0);
+  const before = searches.length;
+  await box(page).fill('');
+  await box(page).pressSequentially('blue');
+  expect(qParam(page)).toBe('green');
+  expect(searches.length).toBe(before);
+  await box(page).press('Enter');
+  await expect.poll(() => qParam(page)).toBe('blue');
 });

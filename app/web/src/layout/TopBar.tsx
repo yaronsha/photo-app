@@ -1,12 +1,38 @@
+import { useEffect, useRef, type FocusEvent } from 'react';
+
 interface TopBarProps {
   query: string;
   onQueryChange: (v: string) => void;
   onSearch: () => void;
+  /** Escape or the native clear button emptied the box. */
+  onClear: () => void;
   isPending: boolean;
 }
 
-export function TopBar({ query, onQueryChange, onSearch, isPending }: TopBarProps) {
+export function TopBar({ query, onQueryChange, onSearch, onClear, isPending }: TopBarProps) {
   const showArrow = query.trim().length > 0;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const onClearRef = useRef(onClear);
+  onClearRef.current = onClear;
+
+  // The native clear button fires `search` (not in React's event list) with an
+  // empty value. Enter fires it too, with text; that is handled by onKeyDown.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const handler = () => { if (el.value === '') onClearRef.current(); };
+    el.addEventListener('search', handler);
+    return () => el.removeEventListener('search', handler);
+  }, []);
+
+  // Commit on blur only when focus leaves for nothing focusable in the page.
+  // Moving to a button (a filter, a suggestion, a photo) must not re-render the
+  // page under the click: filters commit the box text themselves, and a
+  // suggestion replaces it. Switching tab or window keeps the edit pending.
+  function handleBlur(e: FocusEvent<HTMLInputElement>) {
+    if (e.relatedTarget || !document.hasFocus()) return;
+    onSearch();
+  }
 
   return (
     <header className="flex justify-between items-center px-margin-mobile md:px-margin-desktop py-md w-full sticky top-0 bg-surface z-40 border-b border-outline-variant">
@@ -26,8 +52,12 @@ export function TopBar({ query, onQueryChange, onSearch, isPending }: TopBarProp
             type="search"
             value={query}
             onChange={e => onQueryChange(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') onSearch(); }}
-            onBlur={onSearch}
+            ref={inputRef}
+            onKeyDown={e => {
+              if (e.key === 'Enter') onSearch();
+              else if (e.key === 'Escape') onClear();
+            }}
+            onBlur={handleBlur}
             placeholder="Search your archive"
             aria-label="Search photos"
             className="w-full bg-surface-container-low border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary rounded-xl py-sm pl-[48px] pr-[40px] text-body-md transition-all outline-none"
