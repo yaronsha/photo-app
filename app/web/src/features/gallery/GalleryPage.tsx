@@ -40,6 +40,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [albumId] = useSearchParamString('album');
 
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const dateAnchorRef = useRef<HTMLDivElement>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState<number | null>(null);
 
   const { data: people } = usePeople();
@@ -222,7 +223,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
                 onModeToggle={handleModeToggle}
               />
             )}
-            <div className="relative">
+            <div className="relative" ref={dateAnchorRef}>
               <DateRangeChip
                 dateFrom={dateFrom}
                 dateTo={dateTo}
@@ -234,6 +235,7 @@ export function GalleryPage({ isAdmin = false }: { isAdmin?: boolean }) {
                   dateTo={dateTo}
                   onApply={handleDateApply}
                   onClose={() => setShowDatePicker(false)}
+                  anchorRef={dateAnchorRef}
                 />
               )}
             </div>
