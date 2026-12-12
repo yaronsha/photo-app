@@ -224,6 +224,11 @@ def scan_sources(sources: list[Path]) -> dict[str, dict]:
     return found
 
 
+def _taken_ts(data: dict):
+    field = data.get("photoTakenTime")
+    return field.get("timestamp") if isinstance(field, dict) else None
+
+
 def run_sidecars(folders: list[Path], dry_run: bool = False) -> dict:
     storage = get_storage()
     found = scan_sources(folders)
@@ -252,9 +257,7 @@ def run_sidecars(folders: list[Path], dry_run: bool = False) -> dict:
             added += 1
         else:
             replaced += 1
-            if (old.get("photoTakenTime") or {}).get("timestamp") != (
-                data.get("photoTakenTime") or {}
-            ).get("timestamp"):
+            if _taken_ts(old) != _taken_ts(data):
                 date_changed += 1
         if not dry_run:
             storage.write_bytes(

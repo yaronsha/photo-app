@@ -160,3 +160,18 @@ def test_run_sidecars_keeps_exports_apart(tmp_env, tmp_path):
     stored = _stored(tmp_env)
     assert stored[ids["a.png"]]["photoTakenTime"]["timestamp"] == "1262304000"
     assert stored[ids["b.png"]]["photoTakenTime"]["timestamp"] == "1280000000"
+
+
+def test_run_sidecars_replaces_malformed_stored_copy(tmp_env, tmp_path):
+    root, folder = _takeout(tmp_path)
+    _import(tmp_env, folder / "plain.png")
+    from app.db import Photo, get_session
+    with get_session() as s:
+        pid = s.query(Photo).one().id
+    d = tmp_env["data_dir"] / "sidecars"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{pid}.json").write_text(json.dumps({"photoTakenTime": "bad"}))
+
+    from app.indexer.sidecars import run_sidecars
+    result = run_sidecars([root])
+    assert result["replaced"] == 1 and result["date_changed"] == 1
