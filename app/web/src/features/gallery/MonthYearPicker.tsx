@@ -108,7 +108,7 @@ export function MonthYearPicker({ label, value, onChange, min, max, 'data-testid
   const canNextDecade = pivotDecade < maxDecade;
 
   return (
-    <div className="flex flex-col gap-sm w-[220px]" data-testid={testId}>
+    <div className="flex flex-col gap-sm w-full sm:w-[220px]" data-testid={testId}>
       <div className="flex items-center justify-between text-label-md text-on-surface-variant uppercase tracking-wider px-xs">
         <span>{label}</span>
         {value && (

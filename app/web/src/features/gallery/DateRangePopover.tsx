@@ -71,11 +71,11 @@ export function DateRangePopover({
   return (
     <div
       ref={ref}
-      className="absolute right-0 z-50 mt-xs bg-surface border border-outline-variant rounded-xl shadow-lg p-md flex flex-col gap-md"
+      className="absolute left-0 right-0 sm:left-auto z-50 mt-xs bg-surface border border-outline-variant rounded-xl shadow-lg p-md flex flex-col gap-md"
       role="dialog"
       aria-label="Date range picker"
     >
-      <div className="flex gap-lg">
+      <div className="flex flex-col sm:flex-row gap-lg">
         <MonthYearPicker label="From" value={fromValue} onChange={handleFromChange} max={toValue} data-testid="from-picker" />
         <MonthYearPicker label="To" value={toValue} onChange={handleToChange} min={fromValue} data-testid="to-picker" />
       </div>
