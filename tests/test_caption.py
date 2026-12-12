@@ -19,6 +19,9 @@ _FULL_RESPONSE = {
     "setting_type": "beach",
     "sharpness": "sharp",
     "face_clarity_score": 4,
+    "color_mode": "color",
+    "photo_source": "digital",
+    "estimated_decade": 2010,
 }
 
 
@@ -157,3 +160,55 @@ def test_caption_limit_respected(tmp_env):
 
     assert count == 3
     assert mock_provider.caption.call_count == 3
+
+
+def test_caption_old_photo_fields_and_ids_filter(tmp_env):
+    photos_dir = tmp_env["photos_dir"]
+    _make_png(photos_dir / "old.png")
+    _make_png(photos_dir / "new.png")
+    import app.indexer.scan as scan_mod
+    scan_mod.run_scan()
+    with get_session() as s:
+        old_id = s.query(Photo).filter(Photo.original_filename == "old.png").one().id
+
+    mock_provider = MagicMock()
+    mock_provider.caption = AsyncMock(return_value=_minimal_response(
+        caption="An old black-and-white photo of a wedding couple",
+        color_mode="black_and_white", photo_source="print_reproduction",
+        estimated_decade=1964))
+
+    import app.indexer.caption as caption_mod
+    with patch.object(caption_mod, "get_caption_provider", return_value=mock_provider):
+        count = caption_mod.run_caption(limit=50, photo_ids=[old_id])
+
+    assert count == 1
+    with get_session() as s:
+        old = s.get(Photo, old_id)
+        new = s.query(Photo).filter(Photo.original_filename == "new.png").one()
+    assert (old.color_mode, old.photo_source, old.estimated_decade) == (
+        "black_and_white", "print_reproduction", 1960)
+    assert new.caption is None
+
+
+def test_caption_routine_run_leaves_v4_rows_but_ids_run_recaptions(tmp_env):
+    """v5 is on hold for the full library: only listed ids are re-captioned."""
+    photos_dir = tmp_env["photos_dir"]
+    _make_png(photos_dir / "a.png")
+    _make_png(photos_dir / "b.png")
+    import app.indexer.scan as scan_mod
+    scan_mod.run_scan()
+    with get_session() as s:
+        s.execute(update(Photo).values(caption="old", caption_indexed_at="2026-12-01", caption_schema_version=4))
+        a_id = s.query(Photo).filter(Photo.original_filename == "a.png").one().id
+
+    mock_provider = MagicMock()
+    mock_provider.caption = AsyncMock(return_value=_FULL_RESPONSE)
+    import app.indexer.caption as caption_mod
+    with patch.object(caption_mod, "get_caption_provider", return_value=mock_provider):
+        assert caption_mod.run_caption(limit=50) == 0
+        assert caption_mod.run_caption(limit=50, photo_ids=[a_id]) == 1
+        assert caption_mod.run_caption(limit=50, photo_ids=[a_id]) == 0  # already v5
+
+    with get_session() as s:
+        versions = {p.original_filename: p.caption_schema_version for p in s.query(Photo).all()}
+    assert versions == {"a.png": caption_mod.CAPTION_SCHEMA_VERSION, "b.png": 4}

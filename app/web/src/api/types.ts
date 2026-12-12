@@ -20,6 +20,8 @@ export interface SearchResult {
   id: string;
   caption: string | null;
   taken_at: string | null;
+  /** 'year' when only the year is known (an old print); null = exact. */
+  taken_at_precision?: 'year' | null;
   thumb_url: string;
   score: number;
   location_name: string | null;
@@ -45,6 +47,8 @@ export interface PhotoInfo {
   id: string;
   caption: string | null;
   taken_at: string | null;
+  /** 'year' when only the year is known (an old print); null = exact. */
+  taken_at_precision?: 'year' | null;
   location_name: string | null;
   description: string | null;
   tags: string[];

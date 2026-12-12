@@ -150,7 +150,7 @@ export async function getAlbum(db: Db, albumId: string) {
 }
 
 // The photo columns a result card or the details panel needs.
-export const RESULT_COLUMNS = `p.id, p.caption, p.taken_at, p.location_name, p.tags, p.activities,
+export const RESULT_COLUMNS = `p.id, p.caption, p.taken_at, p.taken_at_precision, p.location_name, p.tags, p.activities,
   p.content_type, p.subject_type, p.setting_type, p.sharpness, p.face_clarity_score,
   p.primary_focus, p.indoor_outdoor, p.hidden_at`;
 
@@ -158,6 +158,7 @@ export interface PhotoRow {
   id: string;
   caption: string | null;
   taken_at: string | null;
+  taken_at_precision: string | null;
   location_name: string | null;
   tags: string[] | null;
   activities: string[] | null;
@@ -192,6 +193,7 @@ export function resultJson(p: PhotoRow, people: PersonRef[], score: number) {
     id: p.id,
     caption: p.caption,
     taken_at: p.taken_at,
+    taken_at_precision: p.taken_at_precision,
     thumb_url: `/thumb/${p.id}`,
     score,
     location_name: p.location_name,
@@ -263,6 +265,7 @@ export async function photoInfo(db: Db, photoId: string, isAdmin: boolean) {
     id: string;
     caption: string | null;
     taken_at: string | null;
+    taken_at_precision: string | null;
     location_name: string | null;
     description: string | null;
     tags: string[] | null;
@@ -276,7 +279,7 @@ export async function photoInfo(db: Db, photoId: string, isAdmin: boolean) {
     face_clarity_score: number | null;
     hidden_at: string | null;
   }>(
-    `SELECT id, caption, taken_at, location_name, description, tags, activities,
+    `SELECT id, caption, taken_at, taken_at_precision, location_name, description, tags, activities,
             content_type, subject_type, primary_focus, indoor_outdoor, setting_type,
             sharpness, face_clarity_score, hidden_at
      FROM photos WHERE id = $1`,
@@ -296,6 +299,7 @@ export async function photoInfo(db: Db, photoId: string, isAdmin: boolean) {
     id: photoId,
     caption: p.caption,
     taken_at: p.taken_at,
+    taken_at_precision: p.taken_at_precision,
     location_name: p.location_name,
     description: p.description,
     tags: p.tags ?? [],

@@ -27,6 +27,10 @@ PHOTOS_ATTRIBUTE_COLUMNS: list[tuple[str, str]] = [
     ("embed_schema_version", "INTEGER"),
     ("hidden_at", "TEXT"),
     ("hidden_by", "TEXT"),
+    ("taken_at_precision", "TEXT"),
+    ("color_mode", "TEXT"),
+    ("photo_source", "TEXT"),
+    ("estimated_decade", "INTEGER"),
 ]
 
 

@@ -63,6 +63,7 @@ Hybrid semantic + filter search.
       "id": "abc123def456...",
       "caption": "Family gathered on a beach at sunset.",
       "taken_at": "2018-07-12T19:32:15+00:00",
+      "taken_at_precision": null,
       "thumb_url": "/thumb/abc123def456",
       "score": 0.78,
       "location_name": "Tel Aviv-Yafo, IL",
@@ -145,7 +146,7 @@ Full metadata for one photo. Returns everything in `photos` row plus joined `peo
 
 **Response fields:**
 ```
-id, caption, taken_at, location_name, description, tags, activities,
+id, caption, taken_at, taken_at_precision, location_name, description, tags, activities,
 people: [{id, name}], content_type, subject_type, primary_focus,
 indoor_outdoor, setting_type, sharpness, face_clarity_score, hidden,
 albums: [{id, title}]   (only albums that have a visible photo)

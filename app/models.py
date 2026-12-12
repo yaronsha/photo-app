@@ -37,3 +37,4 @@ class SearchResult:
     primary_focus: str | None = None
     indoor_outdoor: str | None = None
     hidden: bool = False
+    taken_at_precision: str | None = None

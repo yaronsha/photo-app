@@ -10,6 +10,7 @@ Each step is independent and idempotent. Track progress via `*_indexed_at` colum
 ```
 0. merge            → storage(photos/{year}/...) + storage(sidecars/{id}.json) (auto-runs scan + thumb after)
 0b. albums          → Takeout album folders (dirs or .zip) → SQLite (albums, photo_albums)
+0c. sidecars        → Takeout sidecars (dirs or .zip) → storage(sidecars/{id}.json) for photos already in the DB
 1. scan             → EXIF → SQLite
 2. google_metadata  → storage(sidecars/{id}.json) → SQLite
 3. location         → reverse_geocoder (offline) → SQLite (location_name)
@@ -64,6 +65,23 @@ uv run photos-index --step albums --folders ~/Downloads/takeout-*.zip
 - One short transaction per album
 - Not part of `--step all` (needs `--folders`)
 
+### 0c. sidecars — `app/indexer/sidecars.py`
+
+Re-loads Google's per-photo sidecar JSON from Takeout for photos already in the DB. Use it when `merge` missed sidecars, or after dates were edited in Google Photos, then run `google_metadata --reindex`.
+
+```bash
+uv run photos-index --step sidecars --dry-run --folders ~/Downloads/takeout-*.zip
+uv run photos-index --step sidecars --folders ~/Downloads/takeout-*.zip
+uv run photos-index --step google_metadata --reindex --dry-run --report /tmp/date-changes.csv
+uv run photos-index --step google_metadata --reindex
+uv run photos-index --step embed          # refresh the vector year of changed photos
+```
+
+- Takes folders, `.zip` or `.tgz` (streamed). The zip parts of one export (`takeout-<ts>-001.zip`, `-002.zip`, …) are pooled by path, since Takeout splits one folder across zips. Separate exports (and every folder) are matched on their own, because Google numbers duplicates per export; for a photo in several exports the one listed last wins (list exports oldest first)
+- Matching (`match_sidecar`, also used by `merge`): the exact names, then the duplicate counter (`7(1).jpg` → `7.jpg.supplemental-metadata(1).json`), then an `-edited` copy's original, then names Google cut to its 51-character limit (longest prefix wins; never matches across a different counter). A sidecar is used only when its `title` fits the photo name; without a title, only full-name matches count (`accept_match`)
+- Only per-photo sidecars (JSON with `photoTakenTime`) are used. Writes only when the stored copy is missing or different; reports new / updated / unchanged and how many stored Google dates changed
+- Never creates photo rows. Not part of `--step all` (needs `--folders`)
+
 ### 1. scan — `app/indexer/scan.py`
 
 Walk `photos_dir`, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` table, stamp `scan_indexed_at`.
@@ -75,7 +93,14 @@ Walk `photos_dir`, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` 
 ### 2. google_metadata — `app/indexer/google_metadata.py`
 
 Read `data/sidecars/{photo_id}.json`. Populate:
-- `taken_at` from `photoTakenTime` if EXIF empty (authoritative for old/scanned photos)
+- `taken_at` / `taken_at_precision` from `photoTakenTime` (`resolve_taken_at`):
+  - no EXIF date → Google's date; year-only when that year is before 2000 and more than a year before the upload (`creationTime`), i.e. an old photo whose year was typed by hand. Later digital photos uploaded late keep their exact date
+  - the year is read in `family_timezone` (config), since Google stores a hand-typed local date as UTC
+  - EXIF date present → kept, unless Google's date is more than a year older: an old print scanned with PhotoScan or a phone, whose real year the family typed into Google Photos. Then only Google's year is kept
+  - year-only dates are stored as Jan 1 of that year with `taken_at_precision = 'year'`, and follow later corrections of the year in Google
+  - when the year changes, `embed_schema_version` is cleared so the next `embed` run refreshes the vector year
+  - `--dry-run` reports date changes per rule (`exif_gap`, `no_exif_gap`, `follow_year`, `from_google`) without writing; `--report PATH` writes them all to a CSV with the rule
+  - malformed sidecars (not an object, odd date fields) are skipped and counted as errors
 - `lat` / `lng` from `geoData` if EXIF GPS empty
 - `description` (user note)
 - `google_people` (raw JSON)
@@ -99,7 +124,13 @@ Async with `Semaphore(CONCURRENCY=6)`. OpenAI structured output via JSON Schema 
 
 Resizes image to `MAX_SIDE=512` JPEG before sending (OpenAI cost reduction).
 
-Populates: `caption`, `tags`, `activities`, `content_type`, `subject_type`, `primary_focus`, `indoor_outdoor`, `setting_type`, `sharpness`, `face_clarity_score`, `caption_schema_version`, `caption_indexed_at`.
+Populates: `caption`, `tags`, `activities`, `content_type`, `subject_type`, `primary_focus`, `indoor_outdoor`, `setting_type`, `sharpness`, `face_clarity_score`, `color_mode`, `photo_source`, `estimated_decade`, `caption_schema_version`, `caption_indexed_at`.
+
+Old-photo fields (schema v5): `color_mode` (`color` / `black_and_white` / `sepia_toned` / `unclear`; faded colour prints count as colour), `photo_source` (`digital` / `print_reproduction` = photo or scan of a physical print / `unclear`) and `estimated_decade` (the model's guess, rounded down to the decade, NULL when no clues). The caption sentence also says "black-and-white" / "old photo" when it applies, so text search finds them.
+
+`--ids-file PATH` limits the run to the photo ids listed in the file (one per line), e.g. a test set; `--limit` and the skip predicate still apply.
+
+v5 is on hold for the full library: routine runs only re-caption rows below `RECAPTION_BELOW_VERSION` (4), so v4 captions stay until that constant is raised. An `--ids-file` run re-captions its listed photos up to v5 and defaults `--limit` to the list's length.
 
 Default `--limit 50`. Re-process when `caption_indexed_at IS NULL` OR `caption_schema_version < CAPTION_SCHEMA_VERSION` — bump the constant in `caption.py` to force re-run after prompt/schema change.
 
@@ -199,6 +230,7 @@ uv run photos-index --step embed
 |---|---|---|
 | merge | `id` already in DB or seen this run | (no force flag — re-run merges new files only) |
 | albums | none, always re-reads the given Takeout; upserts albums, ignores existing links | (re-run) |
+| sidecars | none, always re-reads the given Takeout; writes only missing or changed sidecars | (re-run) |
 | scan | `scan_indexed_at IS NOT NULL` | `--reindex` |
 | google_metadata | `google_metadata_indexed_at IS NOT NULL` | `--reindex` |
 | location | `location_name IS NOT NULL` (and GPS present) | `--reindex` |

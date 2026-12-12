@@ -38,6 +38,10 @@ class Settings(BaseModel):
     people: list[Person] = []
     google_name_aliases: dict[str, str] = {}
     openai_api_key: str = ""
+    # Time zone the family types dates in. Google stores a hand-typed date as
+    # UTC, so a year-only date is read in this zone (Jan 1, 00:30 local must
+    # not become the year before).
+    family_timezone: str = "Asia/Jerusalem"
 
     @model_validator(mode="after")
     def resolve_paths(self) -> "Settings":

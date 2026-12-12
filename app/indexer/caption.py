@@ -10,14 +10,34 @@ from .providers import get_caption_provider
 
 DEFAULT_LIMIT = 50
 CONCURRENCY = 5
-CAPTION_SCHEMA_VERSION = 4
+# Version stamped on rows this code captions (v5: old-photo fields).
+CAPTION_SCHEMA_VERSION = 5
+# Routine runs only re-caption rows below this version. v5 is on hold for the
+# full library until the targeted test is reviewed (Yaron, Dec 2026): raise
+# this to CAPTION_SCHEMA_VERSION once he approves re-captioning everything.
+# Runs given photo_ids re-caption anything below CAPTION_SCHEMA_VERSION.
+RECAPTION_BELOW_VERSION = 4
 
 
-def run_caption(limit: int = DEFAULT_LIMIT, reindex: bool = False) -> int:
-    return asyncio.run(_run_caption_async(limit=limit, reindex=reindex))
+def _decade(year) -> int | None:
+    """1964 -> 1960. The model is asked for a decade but may give a year."""
+    if not isinstance(year, int) or isinstance(year, bool):
+        return None
+    return year - year % 10
 
 
-async def _run_caption_async(limit: int, reindex: bool) -> int:
+def run_caption(
+    limit: int = DEFAULT_LIMIT, reindex: bool = False, photo_ids: list[str] | None = None
+) -> int:
+    """Caption up to `limit` photos that need it.
+
+    photo_ids: only consider these photos (e.g. a hand-picked test set); they
+    are re-captioned when below CAPTION_SCHEMA_VERSION. `limit` still applies.
+    """
+    return asyncio.run(_run_caption_async(limit=limit, reindex=reindex, photo_ids=photo_ids))
+
+
+async def _run_caption_async(limit: int, reindex: bool, photo_ids: list[str] | None = None) -> int:
     provider = get_caption_provider()
     storage = get_storage()
 
@@ -25,16 +45,22 @@ async def _run_caption_async(limit: int, reindex: bool) -> int:
         stmt = select(
             Photo.id, Photo.storage_path, Photo.lat, Photo.lng, Photo.location_name
         ).where(Photo.scan_indexed_at.is_not(None))
+        if photo_ids is not None:
+            stmt = stmt.where(Photo.id.in_(photo_ids))
+        below = CAPTION_SCHEMA_VERSION if photo_ids is not None else RECAPTION_BELOW_VERSION
         if not reindex:
             stmt = stmt.where(
                 or_(
                     Photo.caption_indexed_at.is_(None),
                     Photo.caption_schema_version.is_(None),
-                    Photo.caption_schema_version < CAPTION_SCHEMA_VERSION,
+                    Photo.caption_schema_version < below,
                 )
             )
         stmt = stmt.limit(limit)
         rows = session.execute(stmt).all()
+
+    if photo_ids is not None:
+        print(f"caption: {len(rows)} of {len(photo_ids)} listed ids selected (missing, already v{CAPTION_SCHEMA_VERSION} or over the limit are left out)")
 
     print(f"caption: processing {len(rows)} photos (concurrency={CONCURRENCY})")
     semaphore = asyncio.Semaphore(CONCURRENCY)
@@ -88,6 +114,9 @@ async def _run_caption_async(limit: int, reindex: bool) -> int:
                     setting_type=result["setting_type"],
                     sharpness=result["sharpness"],
                     face_clarity_score=result["face_clarity_score"],
+                    color_mode=result.get("color_mode"),
+                    photo_source=result.get("photo_source"),
+                    estimated_decade=_decade(result.get("estimated_decade")),
                     caption_indexed_at=now,
                     caption_schema_version=CAPTION_SCHEMA_VERSION,
                 )

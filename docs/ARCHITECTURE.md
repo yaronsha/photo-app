@@ -97,7 +97,8 @@ photos (
     id                          PK — sha256(file_bytes)[:16] (content hash)
     storage_path                UNIQUE — backend-agnostic key, e.g. "photos/2018/img.jpg"
     original_filename
-    taken_at                    TIMESTAMP — EXIF or sidecar photoTakenTime
+    taken_at                    TIMESTAMP — EXIF or sidecar photoTakenTime (Jan 1 when year-only)
+    taken_at_precision          NULL = exact, 'year' = only the year is known (scanned old print)
     location_name               "city, country_code" from reverse_geocoder
     lat, lng                    REAL
     caption                     TEXT — vision LLM output
@@ -110,6 +111,9 @@ photos (
     setting_type                domestic_interior/restaurant/beach/...
     sharpness                   sharp/slightly_blurry/very_blurry
     face_clarity_score          INT 1-5 or NULL
+    color_mode                  color | black_and_white | sepia_toned | unclear (caption v5)
+    photo_source                digital | print_reproduction | unclear (caption v5)
+    estimated_decade            INT decade, e.g. 1960, or NULL (caption v5)
     caption_schema_version      INT — bump to trigger re-caption
     happiness_score             REAL — Phase 3
     aesthetic_score             REAL — Phase 3

@@ -106,8 +106,10 @@ To run it under `workerd` against a local database, give a Hyperdrive binding a
 uv run photos-index --step <step> [--limit N] [--reindex]
 ```
 
-Steps: `merge | albums | scan | google_metadata | location | pre_caption | caption | embed | thumb | all`.
-`--folders` is required for `merge` and `albums` (`albums` also takes Takeout `.zip` files); `--dry-run` previews both without writing.
+Steps: `merge | albums | sidecars | scan | google_metadata | location | pre_caption | caption | embed | thumb | all`.
+`--folders` is required for `merge`, `albums` and `sidecars` (`albums` and `sidecars` also take Takeout `.zip` files); `--dry-run` previews `merge`, `albums`, `sidecars` and `google_metadata` without writing.
+`--ids-file PATH` (with `caption`) only captions the photo ids listed in the file, one per line.
+`--report PATH` (with `google_metadata`) writes a CSV of every date it changes or would change.
 `--workers N` sets parallel thumbnail workers (default 4) for `thumb`, `merge` (which makes thumbs for the photos it adds) and `all`.
 See [INDEXING.md](INDEXING.md) for full step detail.
 
@@ -211,6 +213,7 @@ A legacy `photos_dir` key is ignored if present (Pydantic `extra="ignore"`), so 
 | Field | Notes |
 |---|---|
 | `family_name` | Used in UI header |
+| `family_timezone` | Time zone dates are typed in (default `Asia/Jerusalem`). `google_metadata` reads a hand-typed Google year in this zone |
 | `data_dir` | Single filesystem root: DB, photos (`data_dir/photos/`), thumbs, sidecars, anchors. Resolved relative to `config.json` if not absolute |
 | `caption_model` | OpenAI vision model. `gpt-6-luna` is the default (cheap; `gpt-4.1-nano` was shut down 2026-10-23) |
 | `caption_reasoning_effort` | Sent as `reasoning_effort` on caption requests. Default `"none"` (fast, cheap, keeps `temperature=0`). Other values (`low`…) drop `temperature`, which reasoning models reject, and spend reasoning tokens from the 400-token cap. **If you set `caption_model` to a non-reasoning model (e.g. `gpt-4o`), you must also set this to `null`, or every request is rejected.** Allowed: `none`, `low`, `medium`, `high`, `xhigh`, `max`, `null` (validated at config load) |
