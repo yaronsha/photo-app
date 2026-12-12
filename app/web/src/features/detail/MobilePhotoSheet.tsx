@@ -58,13 +58,14 @@ export function MobilePhotoSheet({
   const caption = merged.caption;
   const description = info?.description;
   const takenAt = merged.taken_at;
+  const precision = merged.taken_at_precision;
   const locationName = merged.location_name;
   const people = info?.people ?? photo.people ?? [];
   const tags = info?.tags ?? photo.tags ?? [];
   const activities = info?.activities ?? photo.activities ?? [];
 
-  const weekday = formatWeekday(takenAt);
-  const time = formatTime(takenAt);
+  const weekday = formatWeekday(takenAt, precision);
+  const time = formatTime(takenAt, precision);
   const subline = [weekday, time].filter(Boolean).join(' · ');
 
   const onTouchStart = (e: React.TouchEvent) => {
@@ -139,7 +140,7 @@ export function MobilePhotoSheet({
       >
         <div className="flex items-center justify-between gap-md">
           <div className="min-w-0">
-            {takenAt && <p className="text-body-lg font-semibold text-on-surface">{formatDate(takenAt)}</p>}
+            {takenAt && <p className="text-body-lg font-semibold text-on-surface">{formatDate(takenAt, precision)}</p>}
             {subline && <p className="text-body-md text-on-surface-variant">{subline}</p>}
           </div>
           <div className="flex flex-shrink-0 gap-xs">

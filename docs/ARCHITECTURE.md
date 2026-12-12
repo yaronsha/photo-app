@@ -97,7 +97,8 @@ photos (
     id                          PK — sha256(file_bytes)[:16] (content hash)
     storage_path                UNIQUE — backend-agnostic key, e.g. "photos/2018/img.jpg"
     original_filename
-    taken_at                    TIMESTAMP — EXIF or sidecar photoTakenTime
+    taken_at                    TIMESTAMP — EXIF or sidecar photoTakenTime (Jan 1 when year-only)
+    taken_at_precision          NULL = exact, 'year' = only the year is known (scanned old print)
     location_name               "city, country_code" from reverse_geocoder
     lat, lng                    REAL
     caption                     TEXT — vision LLM output

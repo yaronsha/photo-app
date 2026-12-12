@@ -8,20 +8,25 @@ function parse(str: string | null | undefined): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
-export function formatDate(str: string | null | undefined): string {
+export type DatePrecision = 'year' | null | undefined;
+
+/** Year-only dates (old prints) show just the year: the day and time are made up. */
+export function formatDate(str: string | null | undefined, precision?: DatePrecision): string {
   if (!str) return '';
+  if (precision === 'year') return str.slice(0, 4);
   const d = parse(str);
   if (!d) return str.slice(0, 10);
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-export function formatTime(str: string | null | undefined): string {
-  if (!str || DATE_ONLY.test(str)) return '';
+export function formatTime(str: string | null | undefined, precision?: DatePrecision): string {
+  if (!str || precision === 'year' || DATE_ONLY.test(str)) return '';
   const d = parse(str);
   return d ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '';
 }
 
-export function formatWeekday(str: string | null | undefined): string {
+export function formatWeekday(str: string | null | undefined, precision?: DatePrecision): string {
+  if (precision === 'year') return '';
   const d = parse(str);
   return d ? d.toLocaleDateString('en-US', { weekday: 'long' }) : '';
 }

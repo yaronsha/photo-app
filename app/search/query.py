@@ -115,6 +115,7 @@ def _photo_to_result(photo: Photo, people: list[dict], score: float) -> SearchRe
         primary_focus=photo.primary_focus,
         indoor_outdoor=photo.indoor_outdoor,
         hidden=photo.hidden_at is not None,
+        taken_at_precision=photo.taken_at_precision,
     )
 
 

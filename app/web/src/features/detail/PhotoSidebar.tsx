@@ -30,6 +30,7 @@ export function PhotoSidebar({
   const caption = merged.caption;
   const description = info?.description;
   const takenAt = merged.taken_at;
+  const precision = merged.taken_at_precision;
   const locationName = merged.location_name;
   const people = info?.people ?? photo.people ?? [];
   const tags = info?.tags ?? photo.tags ?? [];
@@ -105,8 +106,8 @@ export function PhotoSidebar({
               calendar_today
             </span>
             <div>
-              <p className="text-label-md font-bold text-on-surface">{formatDate(takenAt)}</p>
-              <p className="text-label-sm text-on-surface-variant">{formatTime(takenAt)}</p>
+              <p className="text-label-md font-bold text-on-surface">{formatDate(takenAt, precision)}</p>
+              <p className="text-label-sm text-on-surface-variant">{formatTime(takenAt, precision)}</p>
             </div>
           </div>
         )}

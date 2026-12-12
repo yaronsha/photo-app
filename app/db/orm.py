@@ -29,6 +29,10 @@ class Photo(Base):
     storage_path: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     original_filename: Mapped[str] = mapped_column(String, nullable=False)
     taken_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    # How much of taken_at is real. NULL = exact (camera/Google timestamp).
+    # "year" = only the year is known (a scanned print whose year was typed
+    # into Google Photos); taken_at then holds Jan 1 of that year.
+    taken_at_precision: Mapped[str | None] = mapped_column(String, nullable=True)
     location_name: Mapped[str | None] = mapped_column(String, nullable=True)
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lng: Mapped[float | None] = mapped_column(Float, nullable=True)

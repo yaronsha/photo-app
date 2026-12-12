@@ -22,18 +22,12 @@ def _sha256_id(path: Path) -> str:
 
 
 def _find_sidecar(photo_path: Path) -> Path | None:
-    supp = photo_path.parent / (photo_path.name + ".supplemental-metadata.json")
-    if supp.exists():
-        return supp
-    plain = photo_path.parent / (photo_path.name + ".json")
-    if plain.exists():
-        return plain
-    stem = photo_path.stem
-    if len(stem) > 1:
-        trunc_json = photo_path.parent / (stem[:-1] + ".json")
-        if trunc_json.exists():
-            return trunc_json
-    return None
+    # Lazy: sidecars imports this module.
+    from .sidecars import match_sidecar
+
+    jsons = {p.name for p in photo_path.parent.glob("*.json")}
+    name = match_sidecar(photo_path.name, jsons)
+    return photo_path.parent / name if name else None
 
 
 def _year_from_sidecar(data: dict) -> int | None:

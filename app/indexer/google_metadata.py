@@ -2,14 +2,20 @@
 Indexer step: enrich photos from Google Takeout sidecar JSON files.
 
 Reads data/sidecars/{photo_id}.json and populates:
-  - taken_at        (photoTakenTime — authoritative for old/scanned photos)
+  - taken_at        (photoTakenTime when EXIF has no date, or when Google's
+                     date is more than a year older than EXIF: a scanned
+                     print whose real year was typed into Google Photos.
+                     See resolve_taken_at.)
+  - taken_at_precision ("year" when only Google's year is trusted)
   - lat / lng       (geoData — supplements EXIF)
   - description     (user-written note from Google Photos)
   - google_people   (raw JSON of Google face tags)
   - photo_people    (mapped to person IDs via config google_name_aliases)
 """
+import csv
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import select, update
 
@@ -20,14 +26,77 @@ from ..storage import get_storage
 from ..storage.base import KeyNotFound
 
 
-def _ts_to_iso(timestamp_str: str) -> str | None:
+# Google's date this much older than the EXIF date = the EXIF date is when an
+# old print was scanned (Google PhotoScan, a phone photo of a print), and the
+# family typed the real year into Google Photos. Only that year is kept.
+SCAN_GAP = timedelta(days=365)
+YEAR = "year"
+
+
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
     try:
-        return datetime.fromtimestamp(int(timestamp_str), tz=timezone.utc).isoformat()
-    except Exception:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _ts_to_dt(value) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(int(value), tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
 
 
-def run_google_metadata(reindex: bool = False) -> int:
+def _year_only(dt: datetime) -> str:
+    return datetime(dt.year, 1, 1, tzinfo=timezone.utc).isoformat()
+
+
+def resolve_taken_at(
+    taken_at: str | None, precision: str | None, sidecar: dict
+) -> tuple[str | None, str | None]:
+    """Pick (taken_at, taken_at_precision) from the current values + a sidecar.
+
+    - No Google date: keep what we have.
+    - Already year-only (set from Google earlier): follow Google's year, which
+      the family may have corrected since.
+    - No date yet, or the date already is Google's: Google's date. Year-only
+      when it is more than a year before the upload (creationTime), i.e.
+      someone set it by hand and only the year is trustworthy.
+    - EXIF date present: keep it, unless Google's date is more than a year
+      older; then it's a scanned print and only Google's year is real.
+    """
+    google = _ts_to_dt((sidecar.get("photoTakenTime") or {}).get("timestamp"))
+    if google is None:
+        return taken_at, precision
+    if precision == YEAR:
+        return _year_only(google), YEAR
+
+    current = _parse_iso(taken_at)
+    if current is None or abs(current - google) < timedelta(seconds=1):
+        created = _ts_to_dt((sidecar.get("creationTime") or {}).get("timestamp"))
+        if created is not None and created - google > SCAN_GAP:
+            return _year_only(google), YEAR
+        return (taken_at if current is not None else google.isoformat()), None
+    if current - google > SCAN_GAP:
+        return _year_only(google), YEAR
+    return taken_at, precision
+
+
+def _year_of(value: str | None) -> str | None:
+    return value[:4] if value else None
+
+
+def run_google_metadata(
+    reindex: bool = False, dry_run: bool = False, report: Path | None = None
+) -> int:
+    """Enrich photos from their sidecars.
+
+    dry_run: compute and report date changes only; write nothing to the DB.
+    report: CSV of every taken_at change (id, filename, old, new, precision).
+    """
     settings = get_settings()
     storage = get_storage()
     init_schema()
@@ -44,19 +113,29 @@ def run_google_metadata(reindex: bool = False) -> int:
                 session, id=person.id, name=person.name, family_id=person.family_id
             )
 
-        stmt = select(Photo.id, Photo.taken_at, Photo.lat, Photo.lng)
+        stmt = select(
+            Photo.id,
+            Photo.original_filename,
+            Photo.taken_at,
+            Photo.taken_at_precision,
+            Photo.lat,
+            Photo.lng,
+        )
         if not reindex:
             stmt = stmt.where(Photo.google_metadata_indexed_at.is_(None))
         rows = session.execute(stmt).all()
 
         enriched = skipped = no_sidecar = 0
+        changes: list[tuple[str, str, str | None, str | None, str | None]] = []
         now = datetime.now(timezone.utc).isoformat()
 
-        for photo_id, taken_at, lat, lng in rows:
+        for photo_id, filename, taken_at, precision, lat, lng in rows:
             sidecar_key = f"sidecars/{photo_id}.json"
 
             if not storage.exists(sidecar_key):
                 no_sidecar += 1
+                if dry_run:
+                    continue
                 session.execute(
                     update(Photo)
                     .where(Photo.id == photo_id)
@@ -69,6 +148,8 @@ def run_google_metadata(reindex: bool = False) -> int:
             except KeyNotFound:
                 # exists() said yes; gone now — treat as no_sidecar.
                 no_sidecar += 1
+                if dry_run:
+                    continue
                 session.execute(
                     update(Photo)
                     .where(Photo.id == photo_id)
@@ -87,11 +168,13 @@ def run_google_metadata(reindex: bool = False) -> int:
                 skipped += 1
                 continue
 
-            # taken_at: sidecar wins when EXIF is absent
-            new_taken_at = taken_at
-            ts = data.get("photoTakenTime", {}).get("timestamp")
-            if ts and not new_taken_at:
-                new_taken_at = _ts_to_iso(ts)
+            new_taken_at, new_precision = resolve_taken_at(taken_at, precision, data)
+            date_changed = (new_taken_at, new_precision) != (taken_at, precision)
+            if date_changed:
+                changes.append((photo_id, filename, taken_at, new_taken_at, new_precision))
+            if dry_run:
+                enriched += 1
+                continue
 
             # lat/lng: sidecar supplements EXIF
             new_lat = lat
@@ -105,11 +188,18 @@ def run_google_metadata(reindex: bool = False) -> int:
             description = data.get("description") or None
             google_people_raw = data.get("people")
 
+            values: dict = {}
+            if _year_of(new_taken_at) != _year_of(taken_at):
+                # The vector index keeps the year for its pre-filter; send
+                # the photo back through embed so that year is refreshed.
+                values["embed_schema_version"] = None
             session.execute(
                 update(Photo)
                 .where(Photo.id == photo_id)
                 .values(
+                    **values,
                     taken_at=new_taken_at,
+                    taken_at_precision=new_precision,
                     lat=new_lat,
                     lng=new_lng,
                     description=description,
@@ -131,5 +221,24 @@ def run_google_metadata(reindex: bool = False) -> int:
 
             enriched += 1
 
-    print(f"google_metadata: {enriched} enriched, {no_sidecar} no sidecar, {skipped} errors")
+        if dry_run:
+            # Nothing may be written; the people seeding above is idempotent
+            # but still a write, so undo the whole transaction.
+            session.rollback()
+
+    year_only = sum(1 for c in changes if c[4] == YEAR)
+    print(
+        f"google_metadata{' [DRY RUN]' if dry_run else ''}: {enriched} enriched, "
+        f"{no_sidecar} no sidecar, {skipped} errors, "
+        f"{len(changes)} dates changed ({year_only} year-only)"
+    )
+    for photo_id, filename, old, new, prec in changes[:20]:
+        print(f"  {photo_id} {filename}: {old} -> {new}{' (year)' if prec else ''}")
+    if report is not None:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        with open(report, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["photo_id", "original_filename", "old_taken_at", "new_taken_at", "precision"])
+            w.writerows(changes)
+        print(f"  report: {report}")
     return enriched

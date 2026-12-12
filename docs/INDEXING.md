@@ -10,6 +10,7 @@ Each step is independent and idempotent. Track progress via `*_indexed_at` colum
 ```
 0. merge            → storage(photos/{year}/...) + storage(sidecars/{id}.json) (auto-runs scan + thumb after)
 0b. albums          → Takeout album folders (dirs or .zip) → SQLite (albums, photo_albums)
+0c. sidecars        → Takeout sidecars (dirs or .zip) → storage(sidecars/{id}.json) for photos already in the DB
 1. scan             → EXIF → SQLite
 2. google_metadata  → storage(sidecars/{id}.json) → SQLite
 3. location         → reverse_geocoder (offline) → SQLite (location_name)
@@ -64,6 +65,23 @@ uv run photos-index --step albums --folders ~/Downloads/takeout-*.zip
 - One short transaction per album
 - Not part of `--step all` (needs `--folders`)
 
+### 0c. sidecars — `app/indexer/sidecars.py`
+
+Re-loads Google's per-photo sidecar JSON from Takeout for photos already in the DB. Use it when `merge` missed sidecars, or after dates were edited in Google Photos, then run `google_metadata --reindex`.
+
+```bash
+uv run photos-index --step sidecars --dry-run --folders ~/Downloads/takeout-*.zip
+uv run photos-index --step sidecars --folders ~/Downloads/takeout-*.zip
+uv run photos-index --step google_metadata --reindex --dry-run --report /tmp/date-changes.csv
+uv run photos-index --step google_metadata --reindex
+uv run photos-index --step embed          # refresh the vector year of changed photos
+```
+
+- Takes folders, `.zip` or `.tgz` (streamed). Photos and sidecars from all sources are pooled by their path inside the export, since Takeout splits one folder across zips; when two sources hold the same sidecar path, the one listed last wins (list exports oldest first)
+- Matching (`match_sidecar`, also used by `merge`): the exact names, then the duplicate counter (`7(1).jpg` → `7.jpg.supplemental-metadata(1).json`), then an `-edited` copy's original, then names Google cut to its 51-character limit (longest prefix wins; never matches across a different counter)
+- Only per-photo sidecars (JSON with `photoTakenTime`) are used. Writes only when the stored copy is missing or different; reports new / updated / unchanged and how many stored Google dates changed
+- Never creates photo rows. Not part of `--step all` (needs `--folders`)
+
 ### 1. scan — `app/indexer/scan.py`
 
 Walk `photos_dir`, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` table, stamp `scan_indexed_at`.
@@ -75,7 +93,12 @@ Walk `photos_dir`, extract EXIF (`DateTimeOriginal`, GPS), upsert into `photos` 
 ### 2. google_metadata — `app/indexer/google_metadata.py`
 
 Read `data/sidecars/{photo_id}.json`. Populate:
-- `taken_at` from `photoTakenTime` if EXIF empty (authoritative for old/scanned photos)
+- `taken_at` / `taken_at_precision` from `photoTakenTime` (`resolve_taken_at`):
+  - no EXIF date → Google's date; year-only when it is more than a year before the upload (`creationTime`), i.e. set by hand
+  - EXIF date present → kept, unless Google's date is more than a year older: an old print scanned with PhotoScan or a phone, whose real year the family typed into Google Photos. Then only Google's year is kept
+  - year-only dates are stored as Jan 1 of that year with `taken_at_precision = 'year'`, and follow later corrections of the year in Google
+  - when the year changes, `embed_schema_version` is cleared so the next `embed` run refreshes the vector year
+  - `--dry-run` reports date changes without writing; `--report PATH` writes them all to a CSV
 - `lat` / `lng` from `geoData` if EXIF GPS empty
 - `description` (user note)
 - `google_people` (raw JSON)
@@ -199,6 +222,7 @@ uv run photos-index --step embed
 |---|---|---|
 | merge | `id` already in DB or seen this run | (no force flag — re-run merges new files only) |
 | albums | none, always re-reads the given Takeout; upserts albums, ignores existing links | (re-run) |
+| sidecars | none, always re-reads the given Takeout; writes only missing or changed sidecars | (re-run) |
 | scan | `scan_indexed_at IS NOT NULL` | `--reindex` |
 | google_metadata | `google_metadata_indexed_at IS NOT NULL` | `--reindex` |
 | location | `location_name IS NOT NULL` (and GPS present) | `--reindex` |

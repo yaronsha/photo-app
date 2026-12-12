@@ -11,7 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description="Family Photos indexer")
     parser.add_argument(
         "--step",
-        choices=["merge", "albums", "scan", "google_metadata", "location", "pre_caption", "caption", "embed", "thumb", "all"],
+        choices=["merge", "albums", "sidecars", "scan", "google_metadata", "location", "pre_caption", "caption", "embed", "thumb", "all"],
         required=True,
         help="Pipeline step to run",
     )
@@ -31,18 +31,24 @@ def main():
         nargs="+",
         type=Path,
         default=None,
-        help="Takeout folders (or Takeout .zip files for --step albums); required for --step merge and --step albums",
+        help="Takeout folders (or Takeout .zip/.tgz files for --step albums / sidecars); required for --step merge, albums and sidecars",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Preview merge/albums without writing anything",
+        help="Preview merge/albums/sidecars/google_metadata without writing anything",
     )
     parser.add_argument(
         "--workers",
         type=int,
         default=None,
         help="Parallel thumbnail workers for --step thumb / merge / all (default 4)",
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="--step google_metadata: write a CSV of every date it changes (or would change)",
     )
     args = parser.parse_args()
 
@@ -65,13 +71,19 @@ def main():
         from .albums import run_albums
         run_albums(args.folders, dry_run=args.dry_run, reindex=args.reindex)
 
+    elif args.step == "sidecars":
+        if not args.folders:
+            parser.error("--step sidecars requires --folders")
+        from .sidecars import run_sidecars
+        run_sidecars(args.folders, dry_run=args.dry_run)
+
     elif args.step == "scan":
         from .scan import run_scan
         run_scan(reindex=args.reindex)
 
     elif args.step == "google_metadata":
         from .google_metadata import run_google_metadata
-        run_google_metadata(reindex=args.reindex)
+        run_google_metadata(reindex=args.reindex, dry_run=args.dry_run, report=args.report)
 
     elif args.step == "location":
         from .location import run_location

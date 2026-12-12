@@ -70,10 +70,13 @@ Bumping triggers re-process of all rows next run, no `--reindex` needed.
 
 ## Sidecar File Naming
 
-Google Takeout uses inconsistent naming. `merge.py:_find_sidecar` tries (in order):
-1. `{photo_name}.supplemental-metadata.json`
-2. `{photo_name}.json`
-3. `{photo_stem[:-1]}.json` (last-char-truncated, for filename-length-limit cases)
+Google Takeout uses inconsistent naming. `sidecars.py:match_sidecar` (used by `merge` and the `sidecars` step) tries (in order):
+1. `{photo_name}.supplemental-metadata.json`, `{photo_name}.json`, `{photo_stem[:-1]}.json`
+2. Duplicate counter moved before `.json`: `7(1).jpg` → `7.jpg.supplemental-metadata(1).json` / `7.jpg(1).json`
+3. `-edited` copies use the original's sidecar
+4. Names Google cut to 51 characters (prefix of `{name}.supplemental-metadata`, longest wins, counter must match)
+
+Sidecars missing in storage can be re-loaded from Takeout with `--step sidecars`.
 
 If you see "no sidecar" for a high % of photos, inspect filenames manually first.
 
@@ -103,6 +106,12 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 - Album id is derived from the folder name, so the same album across exports stays one row; differing metadata for one folder name prints a warning
 - Album metadata file found by content (has `title`, no `photoTakenTime`), so localized names work; a run without it keeps stored metadata
 - Links inserted in chunks of 500
+
+## Dates (google_metadata)
+
+- `resolve_taken_at` decides `taken_at` + `taken_at_precision`. EXIF wins unless Google's date is >1 year older (scanned print with a hand-typed year) → Jan 1 of Google's year, precision `year`
+- Year-only rows follow Google's year on every reindex; a year change clears `embed_schema_version` so `embed` refreshes the vector year
+- `--dry-run` writes nothing (even the people seed is rolled back); `--report` CSV lists every change
 
 ## Thumb Step Specifics
 

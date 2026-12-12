@@ -179,3 +179,76 @@ def test_google_metadata_does_not_overwrite_existing_taken_at(tmp_env):
     with get_session() as s:
         row = s.query(Photo).first()
     assert "2015" in row.taken_at
+
+
+# --- Old prints: Google's hand-set year vs the scan date in EXIF ---
+
+SCAN_2017 = "2017-11-24T21:11:00+00:00"
+Y1964_TS = "-168652800"  # 1964-08-29 (the day/month are really the scan's)
+
+
+def test_resolve_keeps_exif_when_google_agrees_or_is_newer():
+    from app.indexer.google_metadata import resolve_taken_at
+    assert resolve_taken_at(SCAN_2017, None, {"photoTakenTime": {"timestamp": "1511557860"}}) == (SCAN_2017, None)
+    assert resolve_taken_at(SCAN_2017, None, {}) == (SCAN_2017, None)
+
+
+def test_resolve_scanned_print_takes_google_year_only():
+    from app.indexer.google_metadata import resolve_taken_at
+    assert resolve_taken_at(SCAN_2017, None, {"photoTakenTime": {"timestamp": Y1964_TS}}) == (
+        "1964-01-01T00:00:00+00:00", "year")
+
+
+def test_resolve_year_only_follows_later_google_correction():
+    from app.indexer.google_metadata import resolve_taken_at
+    # 1989-09-05 after an earlier run stored 1991 as year-only.
+    assert resolve_taken_at("1991-01-01T00:00:00+00:00", "year",
+                            {"photoTakenTime": {"timestamp": "620956800"}}) == (
+        "1989-01-01T00:00:00+00:00", "year")
+
+
+def test_resolve_no_exif_hand_set_date_is_year_only():
+    from app.indexer.google_metadata import resolve_taken_at
+    side = {"photoTakenTime": {"timestamp": "620956800"},   # 1989-09-05
+            "creationTime": {"timestamp": "1500681600"}}     # uploaded 2017
+    assert resolve_taken_at(None, None, side) == ("1989-01-01T00:00:00+00:00", "year")
+    # The same date stored exact by an earlier run is downgraded too.
+    assert resolve_taken_at("1989-09-05T00:00:00+00:00", None, side) == (
+        "1989-01-01T00:00:00+00:00", "year")
+
+
+def test_resolve_no_exif_recent_upload_keeps_exact_date():
+    from app.indexer.google_metadata import resolve_taken_at
+    side = {"photoTakenTime": {"timestamp": "1577880000"},
+            "creationTime": {"timestamp": "1577990000"}}
+    assert resolve_taken_at(None, None, side) == ("2020-01-01T12:00:00+00:00", None)
+
+
+def test_google_metadata_scanned_print_resets_embed_and_reports(tmp_env, tmp_path):
+    photo_id = _scan_photo(tmp_env)
+    with get_session() as s:
+        s.execute(update(Photo).where(Photo.id == photo_id)
+                  .values(taken_at=SCAN_2017, embed_schema_version=4))
+    _write_sidecar(tmp_env, photo_id, {"photoTakenTime": {"timestamp": Y1964_TS}})
+
+    from app.indexer.google_metadata import run_google_metadata
+    report = tmp_path / "changes.csv"
+    run_google_metadata(dry_run=True, report=report)
+
+    with get_session() as s:
+        row = s.query(Photo).first()
+    assert row.taken_at == SCAN_2017 and row.google_metadata_indexed_at is None
+    assert "1964-01-01" in report.read_text()
+
+    run_google_metadata()
+    with get_session() as s:
+        row = s.query(Photo).first()
+    assert row.taken_at == "1964-01-01T00:00:00+00:00"
+    assert row.taken_at_precision == "year"
+    assert row.embed_schema_version is None  # re-embed so the vector year follows
+
+    # Idempotent: a re-run changes nothing.
+    run_google_metadata(reindex=True)
+    with get_session() as s:
+        row = s.query(Photo).first()
+    assert row.taken_at == "1964-01-01T00:00:00+00:00"
