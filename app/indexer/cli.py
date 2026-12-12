@@ -45,6 +45,12 @@ def main():
         help="Parallel thumbnail workers for --step thumb / merge / all (default 4)",
     )
     parser.add_argument(
+        "--ids-file",
+        type=Path,
+        default=None,
+        help="--step caption: only caption the photo ids listed in this file (one per line)",
+    )
+    parser.add_argument(
         "--report",
         type=Path,
         default=None,
@@ -99,7 +105,10 @@ def main():
 
     elif args.step == "caption":
         from .caption import run_caption
-        run_caption(limit=args.limit or 50, reindex=args.reindex)
+        ids = None
+        if args.ids_file:
+            ids = [ln.strip() for ln in args.ids_file.read_text().splitlines() if ln.strip()]
+        run_caption(limit=args.limit or 50, reindex=args.reindex, photo_ids=ids)
 
     elif args.step == "embed":
         from .embed import run_embed

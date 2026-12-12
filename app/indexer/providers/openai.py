@@ -54,6 +54,9 @@ PHOTO_ATTRIBUTES_SCHEMA = {
         "setting_type",
         "sharpness",
         "face_clarity_score",
+        "color_mode",
+        "photo_source",
+        "estimated_decade",
     ],
     "properties": {
         "caption": {"type": "string"},
@@ -98,6 +101,13 @@ PHOTO_ATTRIBUTES_SCHEMA = {
             "minimum": 1,
             "maximum": 5,
         },
+        "color_mode": {"enum": ["color", "black_and_white", "sepia_toned", "unclear"]},
+        "photo_source": {"enum": ["digital", "print_reproduction", "unclear"]},
+        "estimated_decade": {
+            "type": ["integer", "null"],
+            "minimum": 1880,
+            "maximum": 2029,
+        },
     },
 }
 
@@ -116,6 +126,9 @@ _PROMPT_TEMPLATE = (
     "(Hebrew, Arabic), event setting cues. Do not omit these.\n"
     "- If content_type=document, briefly say what kind (receipt, "
     "screenshot, scan, etc.).\n"
+    "- If the photo is black-and-white or sepia, or is an old printed "
+    "photo, say so in the caption (e.g. \"An old black-and-white photo "
+    "of ...\").\n"
     "\n"
     "tags: <=8 short scene/object/mood words. No names. No action verbs. "
     "Include cultural / religious / military context words when visible "
@@ -150,7 +163,26 @@ _PROMPT_TEMPLATE = (
     "and military / institutional event spaces — even when outdoors.\n"
     "- Hotel rooms (including bathrooms) -> \"domestic_interior\", "
     "not \"workplace\".\n"
-    "- Use \"other\" only when no enum value plausibly fits."
+    "- Use \"other\" only when no enum value plausibly fits.\n"
+    "\n"
+    "color_mode: the photo's own colors.\n"
+    "- \"black_and_white\": monochrome/greyscale image.\n"
+    "- \"sepia_toned\": monochrome with a brown/yellow tone (old print).\n"
+    "- \"color\": any real colors, including faded old color prints.\n"
+    "- A color photo of grey or snowy scenery is still \"color\". A modern "
+    "photo with a black-and-white filter is \"black_and_white\".\n"
+    "\n"
+    "photo_source:\n"
+    "- \"print_reproduction\": a photo or scan of a physical printed photo "
+    "(visible print border, white or scalloped edge, paper texture, "
+    "glare on glossy paper, album page, faded or color-cast print).\n"
+    "- \"digital\": taken directly with a digital camera or phone.\n"
+    "- \"unclear\" when you cannot tell.\n"
+    "\n"
+    "estimated_decade: the decade the original scene was photographed, "
+    "judged from clothing, hairstyles, cars, print style and image quality "
+    "(e.g. 1960). null when there are no clues. For ordinary modern digital "
+    "photos use 2000, 2010 or 2020 as best fits."
 )
 
 

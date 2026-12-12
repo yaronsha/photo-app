@@ -122,7 +122,13 @@ Async with `Semaphore(CONCURRENCY=6)`. OpenAI structured output via JSON Schema 
 
 Resizes image to `MAX_SIDE=512` JPEG before sending (OpenAI cost reduction).
 
-Populates: `caption`, `tags`, `activities`, `content_type`, `subject_type`, `primary_focus`, `indoor_outdoor`, `setting_type`, `sharpness`, `face_clarity_score`, `caption_schema_version`, `caption_indexed_at`.
+Populates: `caption`, `tags`, `activities`, `content_type`, `subject_type`, `primary_focus`, `indoor_outdoor`, `setting_type`, `sharpness`, `face_clarity_score`, `color_mode`, `photo_source`, `estimated_decade`, `caption_schema_version`, `caption_indexed_at`.
+
+Old-photo fields (schema v5): `color_mode` (`color` / `black_and_white` / `sepia_toned` / `unclear`; faded colour prints count as colour), `photo_source` (`digital` / `print_reproduction` = photo or scan of a physical print / `unclear`) and `estimated_decade` (the model's guess, rounded down to the decade, NULL when no clues). The caption sentence also says "black-and-white" / "old photo" when it applies, so text search finds them.
+
+`--ids-file PATH` limits the run to the photo ids listed in the file (one per line), e.g. a test set; `--limit` and the skip predicate still apply.
+
+Schema v5 makes every photo captioned before it eligible again, oldest rows first, so any `--step caption` run (including after an import) re-captions old photos up to `--limit`. Use `--ids-file` for targeted runs.
 
 Default `--limit 50`. Re-process when `caption_indexed_at IS NULL` OR `caption_schema_version < CAPTION_SCHEMA_VERSION` — bump the constant in `caption.py` to force re-run after prompt/schema change.
 

@@ -10,14 +10,28 @@ from .providers import get_caption_provider
 
 DEFAULT_LIMIT = 50
 CONCURRENCY = 5
-CAPTION_SCHEMA_VERSION = 4
+CAPTION_SCHEMA_VERSION = 5
 
 
-def run_caption(limit: int = DEFAULT_LIMIT, reindex: bool = False) -> int:
-    return asyncio.run(_run_caption_async(limit=limit, reindex=reindex))
+def _decade(year) -> int | None:
+    """1964 -> 1960. The model is asked for a decade but may give a year."""
+    if not isinstance(year, int) or isinstance(year, bool):
+        return None
+    return year - year % 10
 
 
-async def _run_caption_async(limit: int, reindex: bool) -> int:
+def run_caption(
+    limit: int = DEFAULT_LIMIT, reindex: bool = False, photo_ids: list[str] | None = None
+) -> int:
+    """Caption up to `limit` photos that need it.
+
+    photo_ids: only consider these photos (e.g. a hand-picked test set). The
+    usual skip predicate and `limit` still apply.
+    """
+    return asyncio.run(_run_caption_async(limit=limit, reindex=reindex, photo_ids=photo_ids))
+
+
+async def _run_caption_async(limit: int, reindex: bool, photo_ids: list[str] | None = None) -> int:
     provider = get_caption_provider()
     storage = get_storage()
 
@@ -25,6 +39,8 @@ async def _run_caption_async(limit: int, reindex: bool) -> int:
         stmt = select(
             Photo.id, Photo.storage_path, Photo.lat, Photo.lng, Photo.location_name
         ).where(Photo.scan_indexed_at.is_not(None))
+        if photo_ids is not None:
+            stmt = stmt.where(Photo.id.in_(photo_ids))
         if not reindex:
             stmt = stmt.where(
                 or_(
@@ -88,6 +104,9 @@ async def _run_caption_async(limit: int, reindex: bool) -> int:
                     setting_type=result["setting_type"],
                     sharpness=result["sharpness"],
                     face_clarity_score=result["face_clarity_score"],
+                    color_mode=result.get("color_mode"),
+                    photo_source=result.get("photo_source"),
+                    estimated_decade=_decade(result.get("estimated_decade")),
                     caption_indexed_at=now,
                     caption_schema_version=CAPTION_SCHEMA_VERSION,
                 )

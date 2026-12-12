@@ -108,6 +108,7 @@ uv run photos-index --step <step> [--limit N] [--reindex]
 
 Steps: `merge | albums | sidecars | scan | google_metadata | location | pre_caption | caption | embed | thumb | all`.
 `--folders` is required for `merge`, `albums` and `sidecars` (`albums` and `sidecars` also take Takeout `.zip` files); `--dry-run` previews `merge`, `albums`, `sidecars` and `google_metadata` without writing.
+`--ids-file PATH` (with `caption`) only captions the photo ids listed in the file, one per line.
 `--report PATH` (with `google_metadata`) writes a CSV of every date it changes or would change.
 `--workers N` sets parallel thumbnail workers (default 4) for `thumb`, `merge` (which makes thumbs for the photos it adds) and `all`.
 See [INDEXING.md](INDEXING.md) for full step detail.

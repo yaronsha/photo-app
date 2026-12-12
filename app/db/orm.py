@@ -46,6 +46,13 @@ class Photo(Base):
     setting_type: Mapped[str | None] = mapped_column(String, nullable=True)
     sharpness: Mapped[str | None] = mapped_column(String, nullable=True)
     face_clarity_score: Mapped[int | None] = mapped_column(nullable=True)
+    # Old-photo attributes from the caption model (schema v5):
+    # color_mode: color | black_and_white | sepia_toned | unclear
+    # photo_source: digital | print_reproduction (photo/scan of a physical print) | unclear
+    # estimated_decade: the model's guess from what's in the picture, e.g. 1960; NULL = no idea
+    color_mode: Mapped[str | None] = mapped_column(String, nullable=True)
+    photo_source: Mapped[str | None] = mapped_column(String, nullable=True)
+    estimated_decade: Mapped[int | None] = mapped_column(nullable=True)
     caption_schema_version: Mapped[int | None] = mapped_column(nullable=True)
     happiness_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     aesthetic_score: Mapped[float | None] = mapped_column(Float, nullable=True)

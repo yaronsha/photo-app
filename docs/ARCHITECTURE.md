@@ -111,6 +111,9 @@ photos (
     setting_type                domestic_interior/restaurant/beach/...
     sharpness                   sharp/slightly_blurry/very_blurry
     face_clarity_score          INT 1-5 or NULL
+    color_mode                  color | black_and_white | sepia_toned | unclear (caption v5)
+    photo_source                digital | print_reproduction | unclear (caption v5)
+    estimated_decade            INT decade, e.g. 1960, or NULL (caption v5)
     caption_schema_version      INT — bump to trigger re-caption
     happiness_score             REAL — Phase 3
     aesthetic_score             REAL — Phase 3

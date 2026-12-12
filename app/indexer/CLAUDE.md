@@ -23,7 +23,7 @@ If you add a new step that runs concurrently with caption/embed, follow the same
 
 Pattern in `caption.py`:
 ```python
-CAPTION_SCHEMA_VERSION = 4
+CAPTION_SCHEMA_VERSION = 5
 ```
 
 Re-run condition:
@@ -49,6 +49,7 @@ Bumping triggers re-process of all rows next run, no `--reindex` needed.
 - `max_completion_tokens=400`; `reasoning_effort` from `caption_reasoning_effort` (default `none`). `temperature=0` only when the effort is `none` or null
 - A reply with `finish_reason != "stop"` or empty content raises, so the photo is skipped and retried next run
 - Conservative prompt: prefer `"unclear"` / `"other"` / `null` over guessing
+- v5 adds `color_mode`, `photo_source`, `estimated_decade` (rounded down to the decade in `caption.py`); `--ids-file` targets a list of photo ids
 - Captions never contain names — names attach via `photo_people` (Google tags or face match)
 
 ## Embed Step Specifics
