@@ -21,13 +21,22 @@ def _sha256_id(path: Path) -> str:
     return h.hexdigest()[:16]
 
 
-def _find_sidecar(photo_path: Path) -> Path | None:
+def _find_sidecar(photo_path: Path, listing: dict[Path, set[str]] | None = None) -> tuple[Path, bool] | None:
+    """(sidecar path, exact name match) for a photo, or None.
+
+    `listing` caches each folder's JSON names across calls (a Takeout year
+    folder holds thousands of files).
+    """
     # Lazy: sidecars imports this module.
     from .sidecars import match_sidecar
 
-    jsons = {p.name for p in photo_path.parent.glob("*.json")}
-    name = match_sidecar(photo_path.name, jsons)
-    return photo_path.parent / name if name else None
+    folder = photo_path.parent
+    if listing is None:
+        listing = {}
+    if folder not in listing:
+        listing[folder] = {p.name for p in folder.glob("*.json")}
+    match = match_sidecar(photo_path.name, listing[folder])
+    return (folder / match[0], match[1]) if match else None
 
 
 def _year_from_sidecar(data: dict) -> int | None:
@@ -74,6 +83,7 @@ def run_merge(folders: list[Path], dry_run: bool = False) -> dict:
 
     merged = skipped_dupe = no_sidecar = 0
     items: list[tuple[str, Path]] = []
+    json_listing: dict[Path, set[str]] = {}
 
     for folder in folders:
         if not folder.exists():
@@ -97,14 +107,21 @@ def run_merge(folders: list[Path], dry_run: bool = False) -> dict:
                 continue
             seen.add(photo_id)
 
+            from .sidecars import accept_match
+
             sidecar_data: dict | None = None
-            sidecar_path = _find_sidecar(photo_path)
-            if sidecar_path:
+            found = _find_sidecar(photo_path, json_listing)
+            if found:
+                sidecar_path, exact = found
                 try:
-                    sidecar_data = json.loads(sidecar_path.read_text(encoding="utf-8"))
+                    data = json.loads(sidecar_path.read_text(encoding="utf-8"))
                 except Exception:
-                    pass
-            else:
+                    data = None
+                if isinstance(data, dict) and accept_match(
+                    photo_path.name, (sidecar_path.name, exact), data
+                ):
+                    sidecar_data = data
+            if sidecar_data is None:
                 no_sidecar += 1
 
             year = (

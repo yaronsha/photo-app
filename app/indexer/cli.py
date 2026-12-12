@@ -106,9 +106,17 @@ def main():
     elif args.step == "caption":
         from .caption import run_caption
         ids = None
+        limit = args.limit or 50
         if args.ids_file:
-            ids = [ln.strip() for ln in args.ids_file.read_text().splitlines() if ln.strip()]
-        run_caption(limit=args.limit or 50, reindex=args.reindex, photo_ids=ids)
+            ids = list(dict.fromkeys(
+                ln.strip() for ln in args.ids_file.read_text().splitlines() if ln.strip()
+            ))
+            # A test set is captioned whole unless --limit says otherwise.
+            limit = args.limit or len(ids)
+            print(f"caption: {len(ids)} ids listed in {args.ids_file}, limit {limit}")
+            if limit < len(ids):
+                print(f"  note: --limit {limit} is smaller than the list; the rest wait for the next run")
+        run_caption(limit=limit, reindex=args.reindex, photo_ids=ids)
 
     elif args.step == "embed":
         from .embed import run_embed

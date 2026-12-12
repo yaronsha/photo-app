@@ -50,6 +50,7 @@ Bumping triggers re-process of all rows next run, no `--reindex` needed.
 - A reply with `finish_reason != "stop"` or empty content raises, so the photo is skipped and retried next run
 - Conservative prompt: prefer `"unclear"` / `"other"` / `null` over guessing
 - v5 adds `color_mode`, `photo_source`, `estimated_decade` (rounded down to the decade in `caption.py`); `--ids-file` targets a list of photo ids
+- `RECAPTION_BELOW_VERSION` (4) gates routine re-captions separately from the stamped `CAPTION_SCHEMA_VERSION` (5): v5 for the whole library waits for Yaron's go-ahead
 - Captions never contain names — names attach via `photo_people` (Google tags or face match)
 
 ## Embed Step Specifics
@@ -76,6 +77,8 @@ Google Takeout uses inconsistent naming. `sidecars.py:match_sidecar` (used by `m
 2. Duplicate counter moved before `.json`: `7(1).jpg` → `7.jpg.supplemental-metadata(1).json` / `7.jpg(1).json`
 3. `-edited` copies use the original's sidecar
 4. Names Google cut to 51 characters (prefix of `{name}.supplemental-metadata`, longest wins, counter must match)
+
+`accept_match`: a matched sidecar is used only if its `title` fits the photo; with no title, only full-name matches (1–3). The `sidecars` step pools zip parts of one export only, never separate exports.
 
 Sidecars missing in storage can be re-loaded from Takeout with `--step sidecars`.
 
@@ -110,7 +113,7 @@ Both go through `app/indexer/providers/__init__.py`. Currently OpenAI only — i
 
 ## Dates (google_metadata)
 
-- `resolve_taken_at` decides `taken_at` + `taken_at_precision`. EXIF wins unless Google's date is >1 year older (scanned print with a hand-typed year) → Jan 1 of Google's year, precision `year`
+- `resolve_taken_at` decides `taken_at` + `taken_at_precision` + the rule. EXIF wins unless Google's date is >1 year older (scanned print with a hand-typed year) → Jan 1 of Google's year (in `family_timezone`), precision `year`. Without EXIF, year-only only for pre-2000 Google years set long before upload
 - Year-only rows follow Google's year on every reindex; a year change clears `embed_schema_version` so `embed` refreshes the vector year
 - `--dry-run` writes nothing (even the people seed is rolled back); `--report` CSV lists every change
 

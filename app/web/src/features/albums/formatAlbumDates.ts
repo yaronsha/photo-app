@@ -37,6 +37,7 @@ export function formatAlbumMonth(start: string | null, end: string | null): stri
 
 /** "Tue, Feb 19" for a YYYY-MM-DD day. */
 export function formatDay(day: string): string {
+  if (/^\d{4}$/.test(day)) return day; // a year-only group (old prints)
   const p = ymd(day);
   if (!p) return day;
   const wd = new Date(Date.UTC(p.y, p.m, p.d)).getUTCDay();

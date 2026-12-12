@@ -10,7 +10,13 @@ from .providers import get_caption_provider
 
 DEFAULT_LIMIT = 50
 CONCURRENCY = 5
+# Version stamped on rows this code captions (v5: old-photo fields).
 CAPTION_SCHEMA_VERSION = 5
+# Routine runs only re-caption rows below this version. v5 is on hold for the
+# full library until the targeted test is reviewed (Yaron, Dec 2026): raise
+# this to CAPTION_SCHEMA_VERSION once he approves re-captioning everything.
+# Runs given photo_ids re-caption anything below CAPTION_SCHEMA_VERSION.
+RECAPTION_BELOW_VERSION = 4
 
 
 def _decade(year) -> int | None:
@@ -25,8 +31,8 @@ def run_caption(
 ) -> int:
     """Caption up to `limit` photos that need it.
 
-    photo_ids: only consider these photos (e.g. a hand-picked test set). The
-    usual skip predicate and `limit` still apply.
+    photo_ids: only consider these photos (e.g. a hand-picked test set); they
+    are re-captioned when below CAPTION_SCHEMA_VERSION. `limit` still applies.
     """
     return asyncio.run(_run_caption_async(limit=limit, reindex=reindex, photo_ids=photo_ids))
 
@@ -41,16 +47,20 @@ async def _run_caption_async(limit: int, reindex: bool, photo_ids: list[str] | N
         ).where(Photo.scan_indexed_at.is_not(None))
         if photo_ids is not None:
             stmt = stmt.where(Photo.id.in_(photo_ids))
+        below = CAPTION_SCHEMA_VERSION if photo_ids is not None else RECAPTION_BELOW_VERSION
         if not reindex:
             stmt = stmt.where(
                 or_(
                     Photo.caption_indexed_at.is_(None),
                     Photo.caption_schema_version.is_(None),
-                    Photo.caption_schema_version < CAPTION_SCHEMA_VERSION,
+                    Photo.caption_schema_version < below,
                 )
             )
         stmt = stmt.limit(limit)
         rows = session.execute(stmt).all()
+
+    if photo_ids is not None:
+        print(f"caption: {len(rows)} of {len(photo_ids)} listed ids selected (missing, already v{CAPTION_SCHEMA_VERSION} or over the limit are left out)")
 
     print(f"caption: processing {len(rows)} photos (concurrency={CONCURRENCY})")
     semaphore = asyncio.Semaphore(CONCURRENCY)

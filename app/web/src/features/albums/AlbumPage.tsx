@@ -167,7 +167,8 @@ interface DayGroup {
 function groupByDay(photos: SearchResult[]): DayGroup[] {
   const groups: DayGroup[] = [];
   photos.forEach((p, i) => {
-    const day = p.taken_at?.slice(0, 10) ?? '';
+    // Year-only dates (old prints) group under their year, not a made-up Jan 1.
+    const day = (p.taken_at_precision === 'year' ? p.taken_at?.slice(0, 4) : p.taken_at?.slice(0, 10)) ?? '';
     const last = groups[groups.length - 1];
     if (last && last.day === day) last.photos.push(p);
     else groups.push({ day, start: i, photos: [p] });
